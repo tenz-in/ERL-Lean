@@ -72,6 +72,8 @@ The maintained library takes the Final General Author Editions of 30 October 202
 | ERL III | Conditional physical models and underdetermination | [Abstract physical interfaces](ERL/Physics/Interfaces.lean) |
 | ERL IV | Branching reality, open futures and agency | [Branching frames, semantics and examples](ERL/Branching/) |
 
+https://doi.org/10.5281/zenodo.25443308
+
 Coverage varies by result: some statements are directly represented by checked theorems, others by conditional interfaces or research constructions. The online documentation provides further source-level detail.
 
 ### Scope and open questions
