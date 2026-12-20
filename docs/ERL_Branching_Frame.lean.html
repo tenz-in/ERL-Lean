@@ -1,0 +1,116 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Branching/Frame.lean</title><a href="index.html">Index</a><h1>ERL/Branching/Frame.lean</h1><pre><span id="L1">   1 import ERL.Logic.Frames</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Order and history interfaces from IV pp.3–5. These are explicit model</span>
+<span id="L4">   4    hypotheses, separate from the linear and partial-order classes of I–II. -/</span>
+<span id="L5">   5 namespace ERL.Branching</span>
+<span id="L6">   6 </span>
+<span id="L7">   7 universe u</span>
+<span id="L8">   8 </span>
+<span id="L9">   9 structure TreeOrder (T : Type u) where</span>
+<span id="L10">  10   le : T → T → Prop</span>
+<span id="L11">  11   refl : ∀ t, le t t</span>
+<span id="L12">  12   trans : ∀ {a b c}, le a b → le b c → le a c</span>
+<span id="L13">  13   antisymm : ∀ {a b}, le a b → le b a → a = b</span>
+<span id="L14">  14   backward : ∀ {a b t}, le a t → le b t → le a b ∨ le b a</span>
+<span id="L15">  15 </span>
+<span id="L16">  16 def TreeOrder.lt (o : TreeOrder T) (a b : T) := o.le a b ∧ a ≠ b</span>
+<span id="L17">  17 def TreeOrder.cover (o : TreeOrder T) (a b : T) :=</span>
+<span id="L18">  18   o.lt a b ∧ ∀ c, o.lt a c → o.lt c b → False</span>
+<span id="L19">  19 </span>
+<span id="L20">  20 theorem TreeOrder.lt_irrefl (o : TreeOrder T) (t : T) : ¬ o.lt t t :=</span>
+<span id="L21">  21   fun h =&gt; h.2 rfl</span>
+<span id="L22">  22 </span>
+<span id="L23">  23 theorem TreeOrder.lt_trans (o : TreeOrder T) {a b c : T}</span>
+<span id="L24">  24     (hab : o.lt a b) (hbc : o.lt b c) : o.lt a c := by</span>
+<span id="L25">  25   refine ⟨o.trans hab.1 hbc.1, ?_⟩</span>
+<span id="L26">  26   intro hac</span>
+<span id="L27">  27   subst c</span>
+<span id="L28">  28   exact hab.2 (o.antisymm hab.1 hbc.1)</span>
+<span id="L29">  29 </span>
+<span id="L30">  30 def Chain (o : TreeOrder T) (h : T → Prop) :=</span>
+<span id="L31">  31   ∀ a b, h a → h b → o.le a b ∨ o.le b a</span>
+<span id="L32">  32 </span>
+<span id="L33">  33 /-- A history is a maximal chain, with maximality over all predicates on T. -/</span>
+<span id="L34">  34 structure History (o : TreeOrder T) where</span>
+<span id="L35">  35   mem : T → Prop</span>
+<span id="L36">  36   chain : Chain o mem</span>
+<span id="L37">  37   maximal : ∀ k : T → Prop, Chain o k → (∀ t, mem t → k t) → ∀ t, k t → mem t</span>
+<span id="L38">  38 </span>
+<span id="L39">  39 theorem past_mem (o : TreeOrder T) (h : History o) {u t : T}</span>
+<span id="L40">  40     (ht : h.mem t) (hut : o.le u t) : h.mem u := by</span>
+<span id="L41">  41   have comp : ∀ v, h.mem v → o.le u v ∨ o.le v u := by</span>
+<span id="L42">  42     intro v hv</span>
+<span id="L43">  43     rcases h.chain t v ht hv with htv | hvt</span>
+<span id="L44">  44     · exact Or.inl (o.trans hut htv)</span>
+<span id="L45">  45     · exact o.backward hut hvt</span>
+<span id="L46">  46   let k := fun x =&gt; h.mem x ∨ x = u</span>
+<span id="L47">  47   have hk : Chain o k := by</span>
+<span id="L48">  48     intro a b ha hb</span>
+<span id="L49">  49     rcases ha with ha | ha &lt;;&gt; rcases hb with hb | hb</span>
+<span id="L50">  50     · exact h.chain a b ha hb</span>
+<span id="L51">  51     · subst b; exact (comp a ha).symm</span>
+<span id="L52">  52     · subst a; exact comp b hb</span>
+<span id="L53">  53     · subst a; subst b; exact Or.inl (o.refl u)</span>
+<span id="L54">  54   exact h.maximal k hk (fun _ hx =&gt; Or.inl hx) u (Or.inr rfl)</span>
+<span id="L55">  55 </span>
+<span id="L56">  56 theorem shared_past (o : TreeOrder T) (h : History o) {t : T}</span>
+<span id="L57">  57     (ht : h.mem t) (E : T → D → Prop) (d : D) :</span>
+<span id="L58">  58     (∃ s, o.lt s t ∧ E s d) ↔ (∃ s, h.mem s ∧ o.lt s t ∧ E s d) := by</span>
+<span id="L59">  59   constructor</span>
+<span id="L60">  60   · rintro ⟨s, hs, he⟩</span>
+<span id="L61">  61     exact ⟨s, past_mem o h ht hs.1, hs, he⟩</span>
+<span id="L62">  62   · rintro ⟨s, _, hs, he⟩</span>
+<span id="L63">  63     exact ⟨s, hs, he⟩</span>
+<span id="L64">  64 </span>
+<span id="L65">  65 /-- A live filter and its forward persistence. Later entry remains possible. -/</span>
+<span id="L66">  66 structure LivePolicy (o : TreeOrder T) where</span>
+<span id="L67">  67   live : T → History o → Prop</span>
+<span id="L68">  68   on_history : ∀ t h, live t h → h.mem t</span>
+<span id="L69">  69   nonempty : ∀ t, ∃ h, live t h</span>
+<span id="L70">  70   forward : ∀ t u h, live t h → o.le t u → h.mem u → live u h</span>
+<span id="L71">  71 </span>
+<span id="L72">  72 /-- Lawfulness is supplied for immediate edges. It does not select a future. -/</span>
+<span id="L73">  73 structure Transitions (o : TreeOrder T) (p : LivePolicy o) where</span>
+<span id="L74">  74   lawful : T → T → Prop</span>
+<span id="L75">  75   cover : ∀ t u, lawful t u → o.cover t u</span>
+<span id="L76">  76   live_lawful : ∀ t h u v, p.live t h → o.le t u → h.mem u → h.mem v →</span>
+<span id="L77">  77     o.cover u v → lawful u v</span>
+<span id="L78">  78 </span>
+<span id="L79">  79 def TokenNonrecurrence (o : TreeOrder T) (E : T → D → Prop) (token : D → Prop) :=</span>
+<span id="L80">  80   ∀ d, token d → ∀ u t v, o.le u t → o.le t v → E u d → ¬ E t d → ¬ E v d</span>
+<span id="L81">  81 </span>
+<span id="L82">  82 theorem nonrecurrence_iff_convex (o : TreeOrder T) (E : T → D → Prop) (token : D → Prop) :</span>
+<span id="L83">  83     TokenNonrecurrence o E token ↔</span>
+<span id="L84">  84       ∀ d, token d → ∀ u t v, o.le u t → o.le t v → E u d → E v d → E t d := by</span>
+<span id="L85">  85   classical</span>
+<span id="L86">  86   constructor</span>
+<span id="L87">  87   · intro h d hd u t v hut htv hu hv</span>
+<span id="L88">  88     by_cases ht : E t d</span>
+<span id="L89">  89     · exact ht</span>
+<span id="L90">  90     · exact False.elim (h d hd u t v hut htv hu ht hv)</span>
+<span id="L91">  91   · intro h d hd u t v hut htv hu ht hv</span>
+<span id="L92">  92     exact ht (h d hd u t v hut htv hu hv)</span>
+<span id="L93">  93 </span>
+<span id="L94">  94 /-- The ontology is separate from the choice and transition data. -/</span>
+<span id="L95">  95 structure Ontology (o : TreeOrder T) (M : ERL.Logic.Model S T D) (token : D → Prop) : Prop where</span>
+<span id="L96">  96   time_nonempty : Nonempty T</span>
+<span id="L97">  97   domain_nonempty : Nonempty D</span>
+<span id="L98">  98   order_agrees : ∀ s t, M.lt s t ↔ o.lt s t</span>
+<span id="L99">  99   core : ERL.Logic.Core M</span>
+<span id="L100"> 100   categorical : ERL.Logic.Categorical M token</span>
+<span id="L101"> 101   nonrecurrence : TokenNonrecurrence o M.E token</span>
+<span id="L102"> 102 </span>
+<span id="L103"> 103 /-- Finite nonempty agents are indexed by Fin (n+1). Choice is defined on all</span>
+<span id="L104"> 104     histories through the moment, including non-live histories. -/</span>
+<span id="L105"> 105 structure Agency (o : TreeOrder T) (p : LivePolicy o) (n : Nat) where</span>
+<span id="L106"> 106   choice : Fin (n+1) → T → History o → History o → Prop</span>
+<span id="L107"> 107   on_history : ∀ i t h k, choice i t h k → h.mem t ∧ k.mem t</span>
+<span id="L108"> 108   refl : ∀ i t h, h.mem t → choice i t h h</span>
+<span id="L109"> 109   symm : ∀ i t h k, choice i t h k → choice i t k h</span>
+<span id="L110"> 110   trans : ∀ i t h k l, choice i t h k → choice i t k l → choice i t h l</span>
+<span id="L111"> 111   independent : ∀ t (f : Fin (n+1) → History o), (∀ i, (f i).mem t) →</span>
+<span id="L112"> 112     ∃ h, p.live t h ∧ ∀ i, choice i t (f i) h</span>
+<span id="L113"> 113   ncuh : ∀ i t h k u, h.mem t → k.mem t → o.lt t u → h.mem u → k.mem u →</span>
+<span id="L114"> 114     choice i t h k</span>
+<span id="L115"> 115 </span>
+<span id="L116"> 116 end ERL.Branching</span></pre>

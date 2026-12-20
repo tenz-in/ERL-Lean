@@ -1,0 +1,65 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Elimination.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Elimination.lean</h1><pre><span id="L1">   1 import ERL.Logic.Frames</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Phase 0 I-06, ERL I Proposition 6, p. 17. Elimination for the</span>
+<span id="L4">   4    all-domain categorical restriction. The guarded token statement is</span>
+<span id="L5">   5    categorical_formula in Frames. -/</span>
+<span id="L6">   6 namespace ERL.Logic.Elimination</span>
+<span id="L7">   7 </span>
+<span id="L8">   8 def noRAtom : Atom S n → Prop</span>
+<span id="L9">   9   | .real _ =&gt; False</span>
+<span id="L10">  10   | _ =&gt; True</span>
+<span id="L11">  11 </span>
+<span id="L12">  12 def noR : Form S n → Prop</span>
+<span id="L13">  13   | .atom a =&gt; noRAtom a</span>
+<span id="L14">  14   | .neg p =&gt; noR p</span>
+<span id="L15">  15   | .imp p q =&gt; noR p ∧ noR q</span>
+<span id="L16">  16   | .all p =&gt; noR p</span>
+<span id="L17">  17   | .future p | .past p =&gt; noR p</span>
+<span id="L18">  18 </span>
+<span id="L19">  19 def elimAtom : Atom S n → Form S n</span>
+<span id="L20">  20   | .real a =&gt; disj (.atom (.ex a)) (P (.atom (.ex a)))</span>
+<span id="L21">  21   | a =&gt; .atom a</span>
+<span id="L22">  22 </span>
+<span id="L23">  23 def elim : Form S n → Form S n</span>
+<span id="L24">  24   | .atom a =&gt; elimAtom a</span>
+<span id="L25">  25   | .neg p =&gt; .neg (elim p)</span>
+<span id="L26">  26   | .imp p q =&gt; .imp (elim p) (elim q)</span>
+<span id="L27">  27   | .all p =&gt; .all (elim p)</span>
+<span id="L28">  28   | .future p =&gt; .future (elim p)</span>
+<span id="L29">  29   | .past p =&gt; .past (elim p)</span>
+<span id="L30">  30 </span>
+<span id="L31">  31 theorem elimAtom_noR (a : Atom S n) : noR (elimAtom a) := by</span>
+<span id="L32">  32   cases a &lt;;&gt; simp [elimAtom, noR, noRAtom, disj, P]</span>
+<span id="L33">  33 </span>
+<span id="L34">  34 theorem elim_noR (p : Form S n) : noR (elim p) := by</span>
+<span id="L35">  35   induction p with</span>
+<span id="L36">  36   | atom a =&gt; exact elimAtom_noR a</span>
+<span id="L37">  37   | neg p ih =&gt; exact ih</span>
+<span id="L38">  38   | imp p q ip iq =&gt; exact ⟨ip, iq⟩</span>
+<span id="L39">  39   | all p ih =&gt; exact ih</span>
+<span id="L40">  40   | future p ih =&gt; exact ih</span>
+<span id="L41">  41   | past p ih =&gt; exact ih</span>
+<span id="L42">  42 </span>
+<span id="L43">  43 theorem elimAtom_sat (M : Model S T D) (hc : Categorical M (fun _ =&gt; True))</span>
+<span id="L44">  44     (a : Atom S n) (t : T) (g : Fin n → D) :</span>
+<span id="L45">  45     sat M t g (elimAtom a) ↔ atomVal M t g a := by</span>
+<span id="L46">  46   cases a with</span>
+<span id="L47">  47   | eq a b =&gt; rfl</span>
+<span id="L48">  48   | ex a =&gt; rfl</span>
+<span id="L49">  49   | rel r ts =&gt; rfl</span>
+<span id="L50">  50   | real a =&gt;</span>
+<span id="L51">  51     change sat M t g (disj (.atom (.ex a)) (P (.atom (.ex a)))) ↔ M.R t (val M g a)</span>
+<span id="L52">  52     rw [sat_disj, sat_P]</span>
+<span id="L53">  53     exact (hc t (val M g a) trivial).symm</span>
+<span id="L54">  54 </span>
+<span id="L55">  55 theorem elim_sat (M : Model S T D) (hc : Categorical M (fun _ =&gt; True))</span>
+<span id="L56">  56     (p : Form S n) : ∀ t g, sat M t g (elim p) ↔ sat M t g p := by</span>
+<span id="L57">  57   induction p with</span>
+<span id="L58">  58   | atom a =&gt; exact fun t g =&gt; elimAtom_sat M hc a t g</span>
+<span id="L59">  59   | neg p ih =&gt; exact fun t g =&gt; not_congr (ih t g)</span>
+<span id="L60">  60   | imp p q ip iq =&gt; exact fun t g =&gt; imp_congr (ip t g) (iq t g)</span>
+<span id="L61">  61   | all p ih =&gt; exact fun t g =&gt; forall_congr&#x27; (fun d =&gt; ih t (Fin.cases d g))</span>
+<span id="L62">  62   | future p ih =&gt; exact fun t g =&gt; forall_congr&#x27; (fun s =&gt; imp_congr_right (fun _ =&gt; ih s g))</span>
+<span id="L63">  63   | past p ih =&gt; exact fun t g =&gt; forall_congr&#x27; (fun s =&gt; imp_congr_right (fun _ =&gt; ih s g))</span>
+<span id="L64">  64 </span>
+<span id="L65">  65 end ERL.Logic.Elimination</span></pre>

@@ -1,0 +1,119 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Physics/Interfaces.lean</title><a href="index.html">Index</a><h1>ERL/Physics/Interfaces.lean</h1><pre><span id="L1">   1 import ERL.Logic.Frames</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Conditional constructions of III pp.5–7 and 9–11. A slicing or realized</span>
+<span id="L4">   4    outcome is supplied as data. No physical dynamics is postulated here. -/</span>
+<span id="L5">   5 namespace ERL.Physics</span>
+<span id="L6">   6 open ERL.Logic</span>
+<span id="L7">   7 </span>
+<span id="L8">   8 def sliced (M : Model S T X) (label : X → T) : Model S T X :=</span>
+<span id="L9">   9   { M with E := fun t x =&gt; label x = t</span>
+<span id="L10">  10            R := fun t x =&gt; ∃ s, (s = t ∨ M.lt s t) ∧ label x = s }</span>
+<span id="L11">  11 </span>
+<span id="L12">  12 theorem sliced_categorical (M : Model S T X) (label : X → T) :</span>
+<span id="L13">  13     Categorical (sliced M label) (fun _ =&gt; True) := by</span>
+<span id="L14">  14   intro t x _</span>
+<span id="L15">  15   constructor</span>
+<span id="L16">  16   · rintro ⟨s, hst, hx⟩</span>
+<span id="L17">  17     rcases hst with he | hs</span>
+<span id="L18">  18     · exact Or.inl (hx.trans he)</span>
+<span id="L19">  19     · exact Or.inr ⟨s, hs, hx⟩</span>
+<span id="L20">  20   · intro h</span>
+<span id="L21">  21     rcases h with he | ⟨s, hs, he⟩</span>
+<span id="L22">  22     · exact ⟨t, Or.inl rfl, he⟩</span>
+<span id="L23">  23     · exact ⟨s, Or.inr hs, he⟩</span>
+<span id="L24">  24 </span>
+<span id="L25">  25 theorem sliced_core (M : Model S T X) (label : X → T) : Core (sliced M label) :=</span>
+<span id="L26">  26   (core_iff_inventory _).2 (fun t x hx =&gt;</span>
+<span id="L27">  27     (sliced_categorical M label t x True.intro).2 hx)</span>
+<span id="L28">  28 </span>
+<span id="L29">  29 /- Phase 0 III-01, ERL III Proposition 1, p. 6. Strictness at a</span>
+<span id="L30">  30    label requires an earlier occupied leaf. Irreflexivity separates it</span>
+<span id="L31">  31    from the current leaf. The flat real slicing supplies these premises. -/</span>
+<span id="L32">  32 theorem sliced_strict_at_iff (M : Model S T X) (label : X → T)</span>
+<span id="L33">  33     (irr : ∀ t, ¬ M.lt t t) (t : T) :</span>
+<span id="L34">  34     (∃ x, (sliced M label).R t x ∧ ¬ (sliced M label).E t x) ↔</span>
+<span id="L35">  35       ∃ x, M.lt (label x) t := by</span>
+<span id="L36">  36   constructor</span>
+<span id="L37">  37   · rintro ⟨x, ⟨s, hs, hx⟩, hn⟩</span>
+<span id="L38">  38     rcases hs with he | hl</span>
+<span id="L39">  39     · exact False.elim (hn (hx.trans he))</span>
+<span id="L40">  40     · exact ⟨x, hx ▸ hl⟩</span>
+<span id="L41">  41   · rintro ⟨x, hx⟩</span>
+<span id="L42">  42     refine ⟨x, ⟨label x, Or.inr hx, rfl⟩, ?_⟩</span>
+<span id="L43">  43     intro he</span>
+<span id="L44">  44     exact irr t (he ▸ hx)</span>
+<span id="L45">  45 </span>
+<span id="L46">  46 /- Transport of the label is conditional on a left inverse. -/</span>
+<span id="L47">  47 theorem label_transport (label : X → T) (f : X → Y) (g : Y → X)</span>
+<span id="L48">  48     (inverse : ∀ x, g (f x) = x) (x : X) (t : T) :</span>
+<span id="L49">  49     (label (g (f x)) = t) ↔ (label x = t) := by rw [inverse]</span>
+<span id="L50">  50 </span>
+<span id="L51">  51 /- III-02 transports both tiers with the foliation. This lemma covers</span>
+<span id="L52">  52    the set images under an invertible map, independently of field equations. -/</span>
+<span id="L53">  53 theorem sliced_transport (M : Model S T X) (label : X → T) (f : X → Y) (g : Y → X)</span>
+<span id="L54">  54     (left : ∀ x, g (f x) = x) (right : ∀ y, f (g y) = y) (t : T) (y : Y) :</span>
+<span id="L55">  55     ((sliced M label).E t (g y) ↔ ∃ x, f x = y ∧ (sliced M label).E t x) ∧</span>
+<span id="L56">  56     ((sliced M label).R t (g y) ↔ ∃ x, f x = y ∧ (sliced M label).R t x) := by</span>
+<span id="L57">  57   have transport (p : T → Prop) :</span>
+<span id="L58">  58       p (label (g y)) ↔ ∃ x, f x = y ∧ p (label x) := by</span>
+<span id="L59">  59     constructor</span>
+<span id="L60">  60     · intro h</span>
+<span id="L61">  61       exact ⟨g y, right y, h⟩</span>
+<span id="L62">  62     · rintro ⟨x, hx, hp⟩</span>
+<span id="L63">  63       rw [← hx, left]</span>
+<span id="L64">  64       exact hp</span>
+<span id="L65">  65   exact ⟨transport (fun s =&gt; s = t),</span>
+<span id="L66">  66     transport (fun s =&gt; ∃ u, (u = t ∨ M.lt u t) ∧ s = u)⟩</span>
+<span id="L67">  67 </span>
+<span id="L68">  68 def outcome (M : Model S T I) (tm : T) (chosen : I) : Model S T I :=</span>
+<span id="L69">  69   { M with E := fun t i =&gt; t = tm ∧ i = chosen</span>
+<span id="L70">  70            R := fun t i =&gt; (tm = t ∨ M.lt tm t) ∧ i = chosen }</span>
+<span id="L71">  71 </span>
+<span id="L72">  72 theorem outcome_categorical (M : Model S T I) (tm : T) (chosen : I) :</span>
+<span id="L73">  73     Categorical (outcome M tm chosen) (fun _ =&gt; True) := by</span>
+<span id="L74">  74   intro t i _</span>
+<span id="L75">  75   constructor</span>
+<span id="L76">  76   · rintro ⟨he | hl, hi⟩</span>
+<span id="L77">  77     · exact Or.inl ⟨he.symm, hi⟩</span>
+<span id="L78">  78     · exact Or.inr ⟨tm, hl, rfl, hi⟩</span>
+<span id="L79">  79   · intro h</span>
+<span id="L80">  80     rcases h with ⟨he, hi⟩ | ⟨s, hs, he, hi⟩</span>
+<span id="L81">  81     · exact ⟨Or.inl he.symm, hi⟩</span>
+<span id="L82">  82     · exact ⟨Or.inr (he ▸ hs), hi⟩</span>
+<span id="L83">  83 </span>
+<span id="L84">  84 theorem outcome_strict (M : Model S T I) (tm t : T) (chosen : I)</span>
+<span id="L85">  85     (later : M.lt tm t) (distinct : t ≠ tm) : Strict (outcome M tm chosen) :=</span>
+<span id="L86">  86   ⟨t, chosen, ⟨Or.inr later, rfl⟩, fun h =&gt; distinct h.1⟩</span>
+<span id="L87">  87 </span>
+<span id="L88">  88 /- III-03, Proposition 3, p. 11. For the stipulated realized token,</span>
+<span id="L89">  89    strictness at a time is exactly being later than the measurement. -/</span>
+<span id="L90">  90 theorem outcome_strict_at_iff (M : Model S T I) (tm t : T) (chosen : I)</span>
+<span id="L91">  91     (irr : ¬ M.lt tm tm) :</span>
+<span id="L92">  92     (∃ i, (outcome M tm chosen).R t i ∧ ¬ (outcome M tm chosen).E t i) ↔</span>
+<span id="L93">  93       M.lt tm t := by</span>
+<span id="L94">  94   constructor</span>
+<span id="L95">  95   · rintro ⟨i, ⟨h | h, hi⟩, hn⟩</span>
+<span id="L96">  96     · exact False.elim (hn ⟨h.symm, hi⟩)</span>
+<span id="L97">  97     · exact h</span>
+<span id="L98">  98   · intro h</span>
+<span id="L99">  99     refine ⟨chosen, ⟨Or.inr h, rfl⟩, ?_⟩</span>
+<span id="L100"> 100     intro he</span>
+<span id="L101"> 101     exact irr (he.1 ▸ h)</span>
+<span id="L102"> 102 </span>
+<span id="L103"> 103 /- Prediction comparison is conditional on identical physical inputs. -/</span>
+<span id="L104"> 104 structure PredictionData (Protocol State Observation Event Probability : Type) where</span>
+<span id="L105"> 105   evolve : Protocol → State</span>
+<span id="L106"> 106   observe : State → Observation</span>
+<span id="L107"> 107   law : State → Observation → Event → Probability</span>
+<span id="L108"> 108 </span>
+<span id="L109"> 109 def prediction (b : PredictionData A B C E Q) (a : A) (event : E) :=</span>
+<span id="L110"> 110   b.law (b.evolve a) (b.observe (b.evolve a)) event</span>
+<span id="L111"> 111 </span>
+<span id="L112"> 112 theorem prediction_eq (b c : PredictionData A B C E Q)</span>
+<span id="L113"> 113     (evolution : b.evolve = c.evolve) (observation : b.observe = c.observe)</span>
+<span id="L114"> 114     (probabilities : b.law = c.law) (a : A) (event : E) :</span>
+<span id="L115"> 115     prediction b a event = prediction c a event := by</span>
+<span id="L116"> 116   unfold prediction</span>
+<span id="L117"> 117   rw [evolution, observation, probabilities]</span>
+<span id="L118"> 118 </span>
+<span id="L119"> 119 end ERL.Physics</span></pre>

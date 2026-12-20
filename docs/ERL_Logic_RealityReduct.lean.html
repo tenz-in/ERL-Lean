@@ -1,0 +1,113 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/RealityReduct.lean</title><a href="index.html">Index</a><h1>ERL/Logic/RealityReduct.lean</h1><pre><span id="L1">   1 import ERL.Logic.Elimination</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Phase 0 I-08, ERL I Proposition 8, pp. 18–19. Pure classes only:</span>
+<span id="L4">   4    the witness varies R while preserving the entire R-free reduct. -/</span>
+<span id="L5">   5 namespace ERL.Logic.RealityReduct</span>
+<span id="L6">   6 open ERL.Logic.Elimination (noR noRAtom)</span>
+<span id="L7">   7 </span>
+<span id="L8">   8 def withR (M : Model S T D) (r : T → D → Prop) : Model S T D := { M with R := r }</span>
+<span id="L9">   9 </span>
+<span id="L10">  10 theorem val_withR (M : Model S T D) (r : T → D → Prop)</span>
+<span id="L11">  11     (g : Fin n → D) (a : Term S n) : val (withR M r) g a = val M g a := by</span>
+<span id="L12">  12   induction a with</span>
+<span id="L13">  13   | var i =&gt; rfl</span>
+<span id="L14">  14   | app f ts ih =&gt;</span>
+<span id="L15">  15     change M.fn f _ = M.fn f _</span>
+<span id="L16">  16     congr 1</span>
+<span id="L17">  17     funext i</span>
+<span id="L18">  18     exact ih i</span>
+<span id="L19">  19 </span>
+<span id="L20">  20 theorem atom_withR (M : Model S T D) (r : T → D → Prop) (t : T)</span>
+<span id="L21">  21     (g : Fin n → D) (a : Atom S n) (ha : noRAtom a) :</span>
+<span id="L22">  22     atomVal (withR M r) t g a ↔ atomVal M t g a := by</span>
+<span id="L23">  23   cases a with</span>
+<span id="L24">  24   | eq a b =&gt; simp only [atomVal, val_withR]</span>
+<span id="L25">  25   | ex a =&gt; simp only [atomVal, val_withR]; rfl</span>
+<span id="L26">  26   | real a =&gt; exact False.elim ha</span>
+<span id="L27">  27   | rel f ts =&gt; simp only [atomVal, val_withR]; rfl</span>
+<span id="L28">  28 </span>
+<span id="L29">  29 theorem sat_withR (M : Model S T D) (r : T → D → Prop) (p : Form S n) :</span>
+<span id="L30">  30     noR p → ∀ t g, sat (withR M r) t g p ↔ sat M t g p := by</span>
+<span id="L31">  31   induction p with</span>
+<span id="L32">  32   | atom a =&gt; exact fun ha t g =&gt; atom_withR M r t g a ha</span>
+<span id="L33">  33   | neg p ih =&gt; exact fun hp t g =&gt; not_congr (ih hp t g)</span>
+<span id="L34">  34   | imp p q ip iq =&gt; exact fun hp t g =&gt; imp_congr (ip hp.1 t g) (iq hp.2 t g)</span>
+<span id="L35">  35   | all p ih =&gt; exact fun hp t g =&gt; forall_congr&#x27; (fun d =&gt; ih hp t (Fin.cases d g))</span>
+<span id="L36">  36   | future p ih =&gt; exact fun hp t g =&gt; forall_congr&#x27; (fun s =&gt; imp_congr_right (fun _ =&gt; ih hp s g))</span>
+<span id="L37">  37   | past p ih =&gt; exact fun hp t g =&gt; forall_congr&#x27; (fun s =&gt; imp_congr_right (fun _ =&gt; ih hp s g))</span>
+<span id="L38">  38 </span>
+<span id="L39">  39 theorem reduct_invariance (M : Model S T D) (r₁ r₂ : T → D → Prop)</span>
+<span id="L40">  40     (p : Form S n) (hp : noR p) (t : T) (g : Fin n → D) :</span>
+<span id="L41">  41     sat (withR M r₁) t g p ↔ sat (withR M r₂) t g p :=</span>
+<span id="L42">  42   (sat_withR M r₁ p hp t g).trans (sat_withR M r₂ p hp t g).symm</span>
+<span id="L43">  43 </span>
+<span id="L44">  44 def base (S : Sig) : Model S Unit (Fin 3) where</span>
+<span id="L45">  45   lt := fun _ _ =&gt; False</span>
+<span id="L46">  46   E := fun _ d =&gt; d = 0</span>
+<span id="L47">  47   R := fun _ _ =&gt; False</span>
+<span id="L48">  48   fn := fun _ _ =&gt; 0</span>
+<span id="L49">  49   rel := fun _ _ _ =&gt; False</span>
+<span id="L50">  50 </span>
+<span id="L51">  51 def rOne : Unit → Fin 3 → Prop := fun _ d =&gt; d = 0 ∨ d = 1</span>
+<span id="L52">  52 def rTwo : Unit → Fin 3 → Prop := fun _ _ =&gt; True</span>
+<span id="L53">  53 </span>
+<span id="L54">  54 theorem pair_classes (S : Sig) :</span>
+<span id="L55">  55     LinearCore (withR (base S) rOne) ∧ Strict (withR (base S) rOne) ∧</span>
+<span id="L56">  56       LinearCore (withR (base S) rTwo) ∧ Strict (withR (base S) rTwo) := by</span>
+<span id="L57">  57   have lin : Linear (withR (base S) rOne) := by</span>
+<span id="L58">  58     exact ⟨fun _ h =&gt; h, fun h _ =&gt; False.elim h, fun a b =&gt; Or.inl (Subsingleton.elim a b)⟩</span>
+<span id="L59">  59   have lin&#x27; : Linear (withR (base S) rTwo) := lin</span>
+<span id="L60">  60   have core₁ : Core (withR (base S) rOne) := by</span>
+<span id="L61">  61     exact ⟨fun _ _ hd =&gt; Or.inl hd, fun _ _ _ h _ =&gt; False.elim h⟩</span>
+<span id="L62">  62   have core₂ : Core (withR (base S) rTwo) :=</span>
+<span id="L63">  63     ⟨fun _ _ _ =&gt; True.intro, fun _ _ _ _ _ =&gt; True.intro⟩</span>
+<span id="L64">  64   exact ⟨⟨inferInstance, inferInstance, lin, core₁⟩,</span>
+<span id="L65">  65     ⟨(), 1, Or.inr rfl, by change (1 : Fin 3) ≠ 0; decide⟩,</span>
+<span id="L66">  66     ⟨inferInstance, inferInstance, lin&#x27;, core₂⟩,</span>
+<span id="L67">  67     ⟨(), 1, True.intro, by change (1 : Fin 3) ≠ 0; decide⟩⟩</span>
+<span id="L68">  68 </span>
+<span id="L69">  69 def DefinesR (M : Model S T D) (p : Form S 1) :=</span>
+<span id="L70">  70   ∀ t g, sat M t g p ↔ M.R t (g 0)</span>
+<span id="L71">  71 </span>
+<span id="L72">  72 theorem no_uniform_definition (S : Sig) (K : Model S Unit (Fin 3) → Prop)</span>
+<span id="L73">  73     (h₁ : K (withR (base S) rOne)) (h₂ : K (withR (base S) rTwo)) :</span>
+<span id="L74">  74     ¬ ∃ p : Form S 1, noR p ∧ ∀ M, K M → DefinesR M p := by</span>
+<span id="L75">  75   rintro ⟨p, hp, hd⟩</span>
+<span id="L76">  76   let g : Fin 1 → Fin 3 := fun _ =&gt; 2</span>
+<span id="L77">  77   have ht := (hd _ h₂ () g).2 True.intro</span>
+<span id="L78">  78   have hf := (hd _ h₁ () g).1 ((reduct_invariance (base S) rOne rTwo p hp () g).2 ht)</span>
+<span id="L79">  79   have : (2 : Fin 3) = 0 ∨ (2 : Fin 3) = 1 := hf</span>
+<span id="L80">  80   exact (by decide : ¬ ((2 : Fin 3) = 0 ∨ (2 : Fin 3) = 1)) this</span>
+<span id="L81">  81 </span>
+<span id="L82">  82 theorem pure_nondefinability (S : Sig) :</span>
+<span id="L83">  83     ¬ ∃ p : Form S 1, noR p ∧ ∀ M : Model S Unit (Fin 3), LinearCore M → DefinesR M p :=</span>
+<span id="L84">  84   no_uniform_definition S _ (pair_classes S).1 (pair_classes S).2.2.1</span>
+<span id="L85">  85 </span>
+<span id="L86">  86 theorem strict_nondefinability (S : Sig) :</span>
+<span id="L87">  87     ¬ ∃ p : Form S 1, noR p ∧</span>
+<span id="L88">  88       ∀ M : Model S Unit (Fin 3), LinearCore M ∧ Strict M → DefinesR M p :=</span>
+<span id="L89">  89   no_uniform_definition S _</span>
+<span id="L90">  90     ⟨(pair_classes S).1, (pair_classes S).2.1⟩</span>
+<span id="L91">  91     ⟨(pair_classes S).2.2.1, (pair_classes S).2.2.2⟩</span>
+<span id="L92">  92 </span>
+<span id="L93">  93 /- Phase 0 II-08, ERL II Theorem 8, pp. 16–17. The singleton</span>
+<span id="L94">  94    linear witnesses also belong to the permissive partial-order classes. -/</span>
+<span id="L95">  95 theorem linearCore_partialCore (M : Model S T D) (h : LinearCore M) :</span>
+<span id="L96">  96     PartialFrame M ∧ Core M :=</span>
+<span id="L97">  97   ⟨⟨h.time_nonempty, h.domain_nonempty, linear_partial M h.linear⟩, h.core⟩</span>
+<span id="L98">  98 </span>
+<span id="L99">  99 theorem partial_nondefinability (S : Sig) :</span>
+<span id="L100"> 100     ¬ ∃ p : Form S 1, noR p ∧</span>
+<span id="L101"> 101       ∀ M : Model S Unit (Fin 3), PartialFrame M ∧ Core M → DefinesR M p := by</span>
+<span id="L102"> 102   apply no_uniform_definition S _</span>
+<span id="L103"> 103   · exact linearCore_partialCore _ (pair_classes S).1</span>
+<span id="L104"> 104   · exact linearCore_partialCore _ (pair_classes S).2.2.1</span>
+<span id="L105"> 105 </span>
+<span id="L106"> 106 theorem strict_partial_nondefinability (S : Sig) :</span>
+<span id="L107"> 107     ¬ ∃ p : Form S 1, noR p ∧</span>
+<span id="L108"> 108       ∀ M : Model S Unit (Fin 3), (PartialFrame M ∧ Core M) ∧ Strict M → DefinesR M p := by</span>
+<span id="L109"> 109   apply no_uniform_definition S _</span>
+<span id="L110"> 110   · exact ⟨linearCore_partialCore _ (pair_classes S).1, (pair_classes S).2.1⟩</span>
+<span id="L111"> 111   · exact ⟨linearCore_partialCore _ (pair_classes S).2.2.1, (pair_classes S).2.2.2⟩</span>
+<span id="L112"> 112 </span>
+<span id="L113"> 113 end ERL.Logic.RealityReduct</span></pre>

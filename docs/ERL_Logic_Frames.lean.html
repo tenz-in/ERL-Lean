@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Frames.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Frames.lean</h1><pre><span id="L1">   1 import ERL.Logic.Semantics</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Distinct model restrictions from I pp.6–8 and II pp.9–10. -/</span>
+<span id="L4">   4 namespace ERL.Logic</span>
+<span id="L5">   5 </span>
+<span id="L6">   6 def StrictPartial (M : Model S T D) :=</span>
+<span id="L7">   7   (∀ t, ¬ M.lt t t) ∧ (∀ {a b c}, M.lt a b → M.lt b c → M.lt a c)</span>
+<span id="L8">   8 </span>
+<span id="L9">   9 /-- II&#x27;s neutral frame fixes E and R without imposing the ER core. -/</span>
+<span id="L10">  10 structure PartialFrame (M : Model S T D) : Prop where</span>
+<span id="L11">  11   time_nonempty : Nonempty T</span>
+<span id="L12">  12   domain_nonempty : Nonempty D</span>
+<span id="L13">  13   order : StrictPartial M</span>
+<span id="L14">  14 </span>
+<span id="L15">  15 def Linear (M : Model S T D) :=</span>
+<span id="L16">  16   (∀ t, ¬ M.lt t t) ∧ (∀ {a b c}, M.lt a b → M.lt b c → M.lt a c) ∧</span>
+<span id="L17">  17     (∀ a b, a = b ∨ M.lt a b ∨ M.lt b a)</span>
+<span id="L18">  18 def Core (M : Model S T D) :=</span>
+<span id="L19">  19   (∀ t d, M.E t d → M.R t d) ∧ (∀ s t d, M.lt s t → M.E s d → M.R t d)</span>
+<span id="L20">  20 </span>
+<span id="L21">  21 </span>
+<span id="L22">  22 /-- The pure core permits R to vary independently beyond the two inclusions. -/</span>
+<span id="L23">  23 structure LinearCore (M : Model S T D) : Prop where</span>
+<span id="L24">  24   time_nonempty : Nonempty T</span>
+<span id="L25">  25   domain_nonempty : Nonempty D</span>
+<span id="L26">  26   linear : Linear M</span>
+<span id="L27">  27   core : Core M</span>
+<span id="L28">  28 </span>
+<span id="L29">  29 def inventory (M : Model S T D) (t : T) (d : D) :=</span>
+<span id="L30">  30   M.E t d ∨ ∃ s, M.lt s t ∧ M.E s d</span>
+<span id="L31">  31 </span>
+<span id="L32">  32 def Categorical (M : Model S T D) (token : D → Prop) :=</span>
+<span id="L33">  33   ∀ t d, token d → (M.R t d ↔ inventory M t d)</span>
+<span id="L34">  34 </span>
+<span id="L35">  35 def Strict (M : Model S T D) := ∃ t d, M.R t d ∧ ¬ M.E t d</span>
+<span id="L36">  36 </span>
+<span id="L37">  37 theorem linear_partial (M : Model S T D) (h : Linear M) : StrictPartial M :=</span>
+<span id="L38">  38   ⟨h.1, h.2.1⟩</span>
+<span id="L39">  39 </span>
+<span id="L40">  40 theorem core_iff_inventory (M : Model S T D) :</span>
+<span id="L41">  41     Core M ↔ ∀ t d, inventory M t d → M.R t d := by</span>
+<span id="L42">  42   constructor</span>
+<span id="L43">  43   · intro h t d hd</span>
+<span id="L44">  44     exact hd.elim (h.1 t d) (fun ⟨s, hs, he⟩ =&gt; h.2 s t d hs he)</span>
+<span id="L45">  45   · intro h</span>
+<span id="L46">  46     exact ⟨fun t d he =&gt; h t d (Or.inl he),</span>
+<span id="L47">  47       fun s t d hs he =&gt; h t d (Or.inr ⟨s, hs, he⟩)⟩</span>
+<span id="L48">  48 </span>
+<span id="L49">  49 theorem categorical_formula (M : Model S T D) (token : D → Prop)</span>
+<span id="L50">  50     (hc : Categorical M token) (t : T) (g : Fin 1 → D)</span>
+<span id="L51">  51     (ht : token (g 0)) :</span>
+<span id="L52">  52     sat M t g (iffF (.atom (.real (.var 0)))</span>
+<span id="L53">  53       (disj (.atom (.ex (.var 0))) (P (.atom (.ex (.var 0)))))) := by</span>
+<span id="L54">  54   rw [sat_iffF, sat_disj, sat_P]</span>
+<span id="L55">  55   exact hc t (g 0) ht</span>
+<span id="L56">  56 </span>
+<span id="L57">  57 theorem historical_preservation (M : Model S T D) (hc : Core M)</span>
+<span id="L58">  58     {s t : T} {d : D} (hst : s = t ∨ M.lt s t) (he : M.E s d) : M.R t d := by</span>
+<span id="L59">  59   exact hst.elim (fun e =&gt; e ▸ hc.1 s d he) (fun h =&gt; hc.2 s t d h he)</span>
+<span id="L60">  60 </span>
+<span id="L61">  61 theorem inventory_monotone (M : Model S T D)</span>
+<span id="L62">  62     (trans : ∀ {a b c}, M.lt a b → M.lt b c → M.lt a c)</span>
+<span id="L63">  63     {s t : T} (hst : M.lt s t) {d : D} (hd : inventory M s d) :</span>
+<span id="L64">  64     inventory M t d := by</span>
+<span id="L65">  65   exact Or.inr (hd.elim (fun he =&gt; ⟨s, hst, he⟩)</span>
+<span id="L66">  66     (fun ⟨u, hus, he⟩ =&gt; ⟨u, trans hus hst, he⟩))</span>
+<span id="L67">  67 </span>
+<span id="L68">  68 end ERL.Logic</span></pre>

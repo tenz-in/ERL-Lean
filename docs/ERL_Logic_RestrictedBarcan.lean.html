@@ -1,0 +1,93 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/RestrictedBarcan.lean</title><a href="index.html">Index</a><h1>ERL/Logic/RestrictedBarcan.lean</h1><pre><span id="L1">   1 import ERL.Logic.Frames</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Phase 0 experiment I-04, ERL I Proposition 4, pp. 15–16.</span>
+<span id="L4">   4    Two-time, two-individual countermodels for E-restricted quantification. -/</span>
+<span id="L5">   5 namespace ERL.Logic.RestrictedBarcan</span>
+<span id="L6">   6 </span>
+<span id="L7">   7 def signature : Sig where</span>
+<span id="L8">   8   fn := fun _ =&gt; Empty</span>
+<span id="L9">   9   rel := fun _ =&gt; Unit</span>
+<span id="L10">  10 </span>
+<span id="L11">  11 /- Reversing time also reverses the historical closure. The unary predicate</span>
+<span id="L12">  12    holds only at time true, of the individual selected by q. -/</span>
+<span id="L13">  13 def model (reverse q : Bool) : Model signature Bool Bool where</span>
+<span id="L14">  14   lt := fun s t =&gt; if reverse then s = true ∧ t = false else s = false ∧ t = true</span>
+<span id="L15">  15   E := fun t d =&gt; d = t</span>
+<span id="L16">  16   R := fun t d =&gt; if reverse then d = true ∨ t = false else d = false ∨ t = true</span>
+<span id="L17">  17   fn := fun f _ =&gt; nomatch f</span>
+<span id="L18">  18   rel := fun {k} _ t ds =&gt; match k with</span>
+<span id="L19">  19     | 0 =&gt; False</span>
+<span id="L20">  20     | _ + 1 =&gt; t = true ∧ ds 0 = q</span>
+<span id="L21">  21 </span>
+<span id="L22">  22 def qAtom : Form signature 1 :=</span>
+<span id="L23">  23   .atom (.rel (k := 1) () (fun _ =&gt; .var 0))</span>
+<span id="L24">  24 </span>
+<span id="L25">  25 theorem linear_core (reverse q : Bool) : LinearCore (model reverse q) := by</span>
+<span id="L26">  26   refine ⟨inferInstance, inferInstance, ?_, ?_⟩</span>
+<span id="L27">  27   · cases reverse &lt;;&gt; constructor</span>
+<span id="L28">  28     · intro t; cases t &lt;;&gt; simp [model]</span>
+<span id="L29">  29     · constructor</span>
+<span id="L30">  30       · intro a b c hab hbc</span>
+<span id="L31">  31         simp [model] at hab hbc</span>
+<span id="L32">  32         exact False.elim (Bool.noConfusion (hab.2.symm.trans hbc.1))</span>
+<span id="L33">  33       · intro a b; cases a &lt;;&gt; cases b &lt;;&gt; simp [model]</span>
+<span id="L34">  34     · intro t; cases t &lt;;&gt; simp [model]</span>
+<span id="L35">  35     · constructor</span>
+<span id="L36">  36       · intro a b c hab hbc</span>
+<span id="L37">  37         simp [model] at hab hbc</span>
+<span id="L38">  38         exact False.elim (Bool.noConfusion (hab.2.symm.trans hbc.1))</span>
+<span id="L39">  39       · intro a b; cases a &lt;;&gt; cases b &lt;;&gt; simp [model]</span>
+<span id="L40">  40   · constructor</span>
+<span id="L41">  41     · intro t d he</span>
+<span id="L42">  42       cases reverse &lt;;&gt; cases t &lt;;&gt; cases d &lt;;&gt; simp_all [model]</span>
+<span id="L43">  43     · intro s t d h he</span>
+<span id="L44">  44       cases reverse &lt;;&gt; simp [model] at h ⊢</span>
+<span id="L45">  45       · exact Or.inr h.2</span>
+<span id="L46">  46       · exact Or.inr h.2</span>
+<span id="L47">  47 </span>
+<span id="L48">  48 theorem categorical (reverse q : Bool) : ∀ t d,</span>
+<span id="L49">  49     (model reverse q).R t d ↔ inventory (model reverse q) t d := by</span>
+<span id="L50">  50   intro t d</span>
+<span id="L51">  51   cases reverse &lt;;&gt; cases t &lt;;&gt; cases d &lt;;&gt; simp [inventory, model]</span>
+<span id="L52">  52 </span>
+<span id="L53">  53 theorem forward_failure :</span>
+<span id="L54">  54     sat (model false false) false Fin.elim0 (allE (.future qAtom)) ∧</span>
+<span id="L55">  55       ¬ sat (model false false) false Fin.elim0 (.future (allE qAtom)) := by</span>
+<span id="L56">  56   constructor</span>
+<span id="L57">  57   · intro d hd s hs</span>
+<span id="L58">  58     cases d &lt;;&gt; cases s &lt;;&gt; simp_all [sat, atomVal, val, model, qAtom]</span>
+<span id="L59">  59   · intro h</span>
+<span id="L60">  60     have hh := h true ⟨rfl, rfl⟩ true rfl</span>
+<span id="L61">  61     simp [sat, atomVal, val, model, qAtom] at hh</span>
+<span id="L62">  62 </span>
+<span id="L63">  63 theorem converse_failure :</span>
+<span id="L64">  64     sat (model false true) false Fin.elim0 (.future (allE qAtom)) ∧</span>
+<span id="L65">  65       ¬ sat (model false true) false Fin.elim0 (allE (.future qAtom)) := by</span>
+<span id="L66">  66   constructor</span>
+<span id="L67">  67   · intro s hs d hd</span>
+<span id="L68">  68     cases s &lt;;&gt; cases d &lt;;&gt; simp_all [sat, atomVal, val, model, qAtom]</span>
+<span id="L69">  69   · intro h</span>
+<span id="L70">  70     have hh := h false rfl true ⟨rfl, rfl⟩</span>
+<span id="L71">  71     simp [sat, atomVal, val, model, qAtom] at hh</span>
+<span id="L72">  72 </span>
+<span id="L73">  73 theorem past_forward_failure :</span>
+<span id="L74">  74     sat (model true false) false Fin.elim0 (allE (.past qAtom)) ∧</span>
+<span id="L75">  75       ¬ sat (model true false) false Fin.elim0 (.past (allE qAtom)) := by</span>
+<span id="L76">  76   constructor</span>
+<span id="L77">  77   · intro d hd s hs</span>
+<span id="L78">  78     cases d &lt;;&gt; cases s &lt;;&gt; simp_all [sat, atomVal, val, model, qAtom]</span>
+<span id="L79">  79   · intro h</span>
+<span id="L80">  80     have hh := h true ⟨rfl, rfl⟩ true rfl</span>
+<span id="L81">  81     simp [sat, atomVal, val, model, qAtom] at hh</span>
+<span id="L82">  82 </span>
+<span id="L83">  83 theorem past_converse_failure :</span>
+<span id="L84">  84     sat (model true true) false Fin.elim0 (.past (allE qAtom)) ∧</span>
+<span id="L85">  85       ¬ sat (model true true) false Fin.elim0 (allE (.past qAtom)) := by</span>
+<span id="L86">  86   constructor</span>
+<span id="L87">  87   · intro s hs d hd</span>
+<span id="L88">  88     cases s &lt;;&gt; cases d &lt;;&gt; simp_all [sat, atomVal, val, model, qAtom]</span>
+<span id="L89">  89   · intro h</span>
+<span id="L90">  90     have hh := h false rfl true ⟨rfl, rfl⟩</span>
+<span id="L91">  91     simp [sat, atomVal, val, model, qAtom] at hh</span>
+<span id="L92">  92 </span>
+<span id="L93">  93 end ERL.Logic.RestrictedBarcan</span></pre>

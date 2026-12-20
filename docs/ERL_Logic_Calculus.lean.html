@@ -1,0 +1,176 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Calculus.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Calculus.lean</h1><pre><span id="L1">   1 import ERL.Logic.Frames</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 namespace ERL.Logic.Calculus</span>
+<span id="L4">   4 open ERL.Logic</span>
+<span id="L5">   5 </span>
+<span id="L6">   6 def weak (p : Form S n) : Form S (n+1) := substForm (fun i =&gt; .var i.succ) p</span>
+<span id="L7">   7 def inst (p : Form S (n+1)) (a : Term S n) : Form S n :=</span>
+<span id="L8">   8   substForm (Fin.cases a (fun i =&gt; .var i)) p</span>
+<span id="L9">   9 </span>
+<span id="L10">  10 theorem sat_inst (M : Model S T D) (p : Form S (n+1)) (a : Term S n)</span>
+<span id="L11">  11     (t : T) (g : Fin n → D) : sat M t g (inst p a) ↔</span>
+<span id="L12">  12       sat M t (Fin.cases (val M g a) g) p := by</span>
+<span id="L13">  13   unfold inst</span>
+<span id="L14">  14   rw [sat_subst]</span>
+<span id="L15">  15   have he : (fun i =&gt; val M g (Fin.cases a (fun j =&gt; Term.var j) i)) =</span>
+<span id="L16">  16       Fin.cases (val M g a) g := by</span>
+<span id="L17">  17     funext i</span>
+<span id="L18">  18     refine Fin.cases ?_ (fun j =&gt; ?_) i &lt;;&gt; rfl</span>
+<span id="L19">  19   rw [he]</span>
+<span id="L20">  20 </span>
+<span id="L21">  21 theorem sat_weak (M : Model S T D) (p : Form S n) (t : T)</span>
+<span id="L22">  22     (g : Fin n → D) (d : D) : sat M t (Fin.cases d g) (weak p) ↔ sat M t g p := by</span>
+<span id="L23">  23   unfold weak</span>
+<span id="L24">  24   rw [sat_subst]</span>
+<span id="L25">  25   rfl</span>
+<span id="L26">  26 </span>
+<span id="L27">  27 /- Propositional skeletons permit substitution of arbitrary tense formulas. -/</span>
+<span id="L28">  28 inductive BoolForm where</span>
+<span id="L29">  29   | var : Nat → BoolForm</span>
+<span id="L30">  30   | neg : BoolForm → BoolForm</span>
+<span id="L31">  31   | imp : BoolForm → BoolForm → BoolForm</span>
+<span id="L32">  32 </span>
+<span id="L33">  33 def eval (v : Nat → Prop) : BoolForm → Prop</span>
+<span id="L34">  34   | .var i =&gt; v i</span>
+<span id="L35">  35   | .neg p =&gt; ¬ eval v p</span>
+<span id="L36">  36   | .imp p q =&gt; eval v p → eval v q</span>
+<span id="L37">  37 </span>
+<span id="L38">  38 def substProp (v : Nat → Form S n) : BoolForm → Form S n</span>
+<span id="L39">  39   | .var i =&gt; v i</span>
+<span id="L40">  40   | .neg p =&gt; .neg (substProp v p)</span>
+<span id="L41">  41   | .imp p q =&gt; .imp (substProp v p) (substProp v q)</span>
+<span id="L42">  42 </span>
+<span id="L43">  43 theorem eval_subst (M : Model S T D) (t : T) (g : Fin n → D)</span>
+<span id="L44">  44     (v : Nat → Form S n) (p : BoolForm) :</span>
+<span id="L45">  45     sat M t g (substProp v p) ↔ eval (fun i =&gt; sat M t g (v i)) p := by</span>
+<span id="L46">  46   induction p with</span>
+<span id="L47">  47   | var i =&gt; rfl</span>
+<span id="L48">  48   | neg p ih =&gt; exact not_congr ih</span>
+<span id="L49">  49   | imp p q ih iq =&gt; exact imp_congr ih iq</span>
+<span id="L50">  50 </span>
+<span id="L51">  51 /- The theorem-only Hilbert system of I pp.10–12. A context is a finite</span>
+<span id="L52">  52    list of free variables. Substitution is intrinsically capture avoiding. -/</span>
+<span id="L53">  53 inductive Deriv (S : Sig) : {n : Nat} → Form S n → Prop where</span>
+<span id="L54">  54   | taut {n} (p : BoolForm) (v : Nat → Form S n)</span>
+<span id="L55">  55       (h : ∀ w : Nat → Prop, eval w p) : Deriv S (substProp v p)</span>
+<span id="L56">  56   | inst {n} (p : Form S (n+1)) (a : Term S n) : Deriv S (.imp (.all p) (ERL.Logic.Calculus.inst p a))</span>
+<span id="L57">  57   | dist {n} (p : Form S n) (q : Form S (n+1)) :</span>
+<span id="L58">  58       Deriv S (.imp (.all (.imp (weak p) q)) (.imp p (.all q)))</span>
+<span id="L59">  59   | refl {n} (a : Term S n) : Deriv S (.atom (.eq a a))</span>
+<span id="L60">  60   | replace {n} (p : Form S (n+1)) (a b : Term S n) :</span>
+<span id="L61">  61       Deriv S (.imp (.atom (.eq a b)) (.imp (inst p a) (inst p b)))</span>
+<span id="L62">  62   | rigidF {n} (a b : Term S n) : Deriv S (.imp (.atom (.eq a b)) (.future (.atom (.eq a b))))</span>
+<span id="L63">  63   | rigidH {n} (a b : Term S n) : Deriv S (.imp (.atom (.eq a b)) (.past (.atom (.eq a b))))</span>
+<span id="L64">  64   | neqF {n} (a b : Term S n) : Deriv S (.imp (.neg (.atom (.eq a b))) (.future (.neg (.atom (.eq a b)))))</span>
+<span id="L65">  65   | neqH {n} (a b : Term S n) : Deriv S (.imp (.neg (.atom (.eq a b))) (.past (.neg (.atom (.eq a b)))))</span>
+<span id="L66">  66   | kF {n} (p q : Form S n) : Deriv S (.imp (.future (.imp p q)) (.imp (.future p) (.future q)))</span>
+<span id="L67">  67   | kH {n} (p q : Form S n) : Deriv S (.imp (.past (.imp p q)) (.imp (.past p) (.past q)))</span>
+<span id="L68">  68   | fourF {n} (p : Form S n) : Deriv S (.imp (.future p) (.future (.future p)))</span>
+<span id="L69">  69   | fourH {n} (p : Form S n) : Deriv S (.imp (.past p) (.past (.past p)))</span>
+<span id="L70">  70   | tcF {n} (p : Form S n) : Deriv S (.imp p (.future (P p)))</span>
+<span id="L71">  71   | tcH {n} (p : Form S n) : Deriv S (.imp p (.past (F p)))</span>
+<span id="L72">  72   | nbP {n} (p : Form S n) : Deriv S (.imp (P (F p)) (disj (P p) (disj p (F p))))</span>
+<span id="L73">  73   | nbM {n} (p : Form S n) : Deriv S (.imp (F (P p)) (disj (F p) (disj p (P p))))</span>
+<span id="L74">  74   | bfF {n} (p : Form S (n+1)) : Deriv S (.imp (.all (.future p)) (.future (.all p)))</span>
+<span id="L75">  75   | cbfF {n} (p : Form S (n+1)) : Deriv S (.imp (.future (.all p)) (.all (.future p)))</span>
+<span id="L76">  76   | bfH {n} (p : Form S (n+1)) : Deriv S (.imp (.all (.past p)) (.past (.all p)))</span>
+<span id="L77">  77   | cbfH {n} (p : Form S (n+1)) : Deriv S (.imp (.past (.all p)) (.all (.past p)))</span>
+<span id="L78">  78   | er1 : Deriv S (.all (.imp (.atom (.ex (.var 0))) (.atom (.real (.var 0)))))</span>
+<span id="L79">  79   | er2 : Deriv S (.all (.imp (P (.atom (.ex (.var 0)))) (.atom (.real (.var 0)))))</span>
+<span id="L80">  80   | mp {n} {p q : Form S n} : Deriv S (.imp p q) → Deriv S p → Deriv S q</span>
+<span id="L81">  81   | gen {n} {p : Form S (n+1)} : Deriv S p → Deriv S (.all p)</span>
+<span id="L82">  82   | necF {n} {p : Form S n} : Deriv S p → Deriv S (.future p)</span>
+<span id="L83">  83   | necH {n} {p : Form S n} : Deriv S p → Deriv S (.past p)</span>
+<span id="L84">  84 </span>
+<span id="L85">  85 theorem satP (M : Model S T D) (p : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L86">  86     sat M t g (P p) ↔ ∃ s, M.lt s t ∧ sat M s g p := by</span>
+<span id="L87">  87   classical</span>
+<span id="L88">  88   simp [P, sat]</span>
+<span id="L89">  89 theorem satF (M : Model S T D) (p : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L90">  90     sat M t g (F p) ↔ ∃ s, M.lt t s ∧ sat M s g p := by</span>
+<span id="L91">  91   classical</span>
+<span id="L92">  92   simp [F, sat]</span>
+<span id="L93">  93 theorem satOr (M : Model S T D) (p q : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L94">  94     sat M t g (disj p q) ↔ sat M t g p ∨ sat M t g q := by</span>
+<span id="L95">  95   classical</span>
+<span id="L96">  96   change (¬ sat M t g p → sat M t g q) ↔ _</span>
+<span id="L97">  97   constructor</span>
+<span id="L98">  98   · intro h</span>
+<span id="L99">  99     by_cases hp : sat M t g p</span>
+<span id="L100"> 100     · exact Or.inl hp</span>
+<span id="L101"> 101     · exact Or.inr (h hp)</span>
+<span id="L102"> 102   · intro h hn</span>
+<span id="L103"> 103     exact h.elim (fun hp =&gt; False.elim (hn hp)) id</span>
+<span id="L104"> 104 </span>
+<span id="L105"> 105 /- Soundness is proved below for each schema and rule. The calculus has no</span>
+<span id="L106"> 106    local assumptions. Generalization and necessitation act on theorems. -/</span>
+<span id="L107"> 107 theorem sound (M : Model S T D) (hl : Linear M) (hc : Core M)</span>
+<span id="L108"> 108     {n} {p : Form S n} (hp : Deriv S p) : ∀ t g, sat M t g p := by</span>
+<span id="L109"> 109   classical</span>
+<span id="L110"> 110   induction hp with</span>
+<span id="L111"> 111   | taut p v h =&gt; exact fun t g =&gt; (eval_subst M t g v p).2 (h _)</span>
+<span id="L112"> 112   | inst p a =&gt; exact fun t g h =&gt; (sat_inst M p a t g).2 (h _)</span>
+<span id="L113"> 113   | dist p q =&gt;</span>
+<span id="L114"> 114     intro t g h hp d</span>
+<span id="L115"> 115     exact h d ((sat_weak M p t g d).2 hp)</span>
+<span id="L116"> 116   | refl a =&gt; exact fun _ _ =&gt; rfl</span>
+<span id="L117"> 117   | replace p a b =&gt;</span>
+<span id="L118"> 118     intro t g he hp</span>
+<span id="L119"> 119     change val M g a = val M g b at he</span>
+<span id="L120"> 120     apply (sat_inst M p b t g).2</span>
+<span id="L121"> 121     rw [← he]</span>
+<span id="L122"> 122     exact (sat_inst M p a t g).1 hp</span>
+<span id="L123"> 123   | rigidF a b =&gt; exact fun _ _ he _ _ =&gt; he</span>
+<span id="L124"> 124   | rigidH a b =&gt; exact fun _ _ he _ _ =&gt; he</span>
+<span id="L125"> 125   | neqF a b =&gt; exact fun _ _ he _ _ =&gt; he</span>
+<span id="L126"> 126   | neqH a b =&gt; exact fun _ _ he _ _ =&gt; he</span>
+<span id="L127"> 127   | kF p q =&gt; exact fun _ _ h hp s hs =&gt; h s hs (hp s hs)</span>
+<span id="L128"> 128   | kH p q =&gt; exact fun _ _ h hp s hs =&gt; h s hs (hp s hs)</span>
+<span id="L129"> 129   | fourF p =&gt; exact fun _ _ h s hs u hu =&gt; h u (hl.2.1 hs hu)</span>
+<span id="L130"> 130   | fourH p =&gt; exact fun _ _ h s hs u hu =&gt; h u (hl.2.1 hu hs)</span>
+<span id="L131"> 131   | tcF p =&gt;</span>
+<span id="L132"> 132     intro t g hp s hs</span>
+<span id="L133"> 133     change ¬ (∀ u, M.lt u s → ¬ sat M u g p)</span>
+<span id="L134"> 134     exact fun h =&gt; h t hs hp</span>
+<span id="L135"> 135   | tcH p =&gt;</span>
+<span id="L136"> 136     intro t g hp s hs</span>
+<span id="L137"> 137     change ¬ (∀ u, M.lt s u → ¬ sat M u g p)</span>
+<span id="L138"> 138     exact fun h =&gt; h t hs hp</span>
+<span id="L139"> 139   | nbP p =&gt;</span>
+<span id="L140"> 140     intro t g h</span>
+<span id="L141"> 141     rw [satP] at h</span>
+<span id="L142"> 142     rw [satOr, satOr, satP, satF]</span>
+<span id="L143"> 143     obtain ⟨s, hs, hf⟩ := h</span>
+<span id="L144"> 144     obtain ⟨u, hu, hp⟩ := (satF M p s g).1 hf</span>
+<span id="L145"> 145     rcases hl.2.2 u t with he | hlt | hgt</span>
+<span id="L146"> 146     · exact Or.inr (Or.inl (he ▸ hp))</span>
+<span id="L147"> 147     · exact Or.inl ⟨u, hlt, hp⟩</span>
+<span id="L148"> 148     · exact Or.inr (Or.inr ⟨u, hgt, hp⟩)</span>
+<span id="L149"> 149   | nbM p =&gt;</span>
+<span id="L150"> 150     intro t g h</span>
+<span id="L151"> 151     rw [satF] at h</span>
+<span id="L152"> 152     rw [satOr, satOr, satF, satP]</span>
+<span id="L153"> 153     obtain ⟨s, hs, hf⟩ := h</span>
+<span id="L154"> 154     obtain ⟨u, hu, hp⟩ := (satP M p s g).1 hf</span>
+<span id="L155"> 155     rcases hl.2.2 u t with he | hlt | hgt</span>
+<span id="L156"> 156     · exact Or.inr (Or.inl (he ▸ hp))</span>
+<span id="L157"> 157     · exact Or.inr (Or.inr ⟨u, hlt, hp⟩)</span>
+<span id="L158"> 158     · exact Or.inl ⟨u, hgt, hp⟩</span>
+<span id="L159"> 159   | bfF p =&gt; exact fun _ _ h s hs d =&gt; h d s hs</span>
+<span id="L160"> 160   | cbfF p =&gt; exact fun _ _ h d s hs =&gt; h s hs d</span>
+<span id="L161"> 161   | bfH p =&gt; exact fun _ _ h s hs d =&gt; h d s hs</span>
+<span id="L162"> 162   | cbfH p =&gt; exact fun _ _ h d s hs =&gt; h s hs d</span>
+<span id="L163"> 163   | er1 =&gt; exact fun t g d he =&gt; hc.1 t d he</span>
+<span id="L164"> 164   | er2 =&gt;</span>
+<span id="L165"> 165     intro t g d hp</span>
+<span id="L166"> 166     change ¬ (∀ s, M.lt s t → ¬ M.E s d) at hp</span>
+<span id="L167"> 167     change M.R t d</span>
+<span id="L168"> 168     by_cases hr : M.R t d</span>
+<span id="L169"> 169     · exact hr</span>
+<span id="L170"> 170     · exact False.elim (hp (fun s hs he =&gt; hr (hc.2 s t d hs he)))</span>
+<span id="L171"> 171   | mp _ _ ih₁ ih₂ =&gt; exact fun t g =&gt; ih₁ t g (ih₂ t g)</span>
+<span id="L172"> 172   | gen _ ih =&gt; exact fun t g d =&gt; ih t (Fin.cases d g)</span>
+<span id="L173"> 173   | necF _ ih =&gt; exact fun _ g s _ =&gt; ih s g</span>
+<span id="L174"> 174   | necH _ ih =&gt; exact fun _ g s _ =&gt; ih s g</span>
+<span id="L175"> 175 </span>
+<span id="L176"> 176 end ERL.Logic.Calculus</span></pre>

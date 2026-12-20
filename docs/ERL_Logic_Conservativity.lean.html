@@ -1,0 +1,168 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Conservativity.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Conservativity.lean</h1><pre><span id="L1">   1 import ERL.Logic.Calculus</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Phase 0 I-05, ERL I Theorem 5, pp. 16–17. Syntactic erasure into</span>
+<span id="L4">   4    the represented logical calculus without ER axioms. The scoped calculus</span>
+<span id="L5">   5    uses intrinsic capture avoidance and split rigidity schemas. -/</span>
+<span id="L6">   6 namespace ERL.Logic.Conservativity</span>
+<span id="L7">   7 open ERL.Logic.Calculus</span>
+<span id="L8">   8 </span>
+<span id="L9">   9 inductive Base (S : Sig) : {n : Nat} → Form S n → Prop where</span>
+<span id="L10">  10   | taut {n} (p : BoolForm) (v : Nat → Form S n)</span>
+<span id="L11">  11       (h : ∀ w : Nat → Prop, eval w p) : Base S (substProp v p)</span>
+<span id="L12">  12   | inst {n} (p : Form S (n+1)) (a : Term S n) : Base S (.imp (.all p) (ERL.Logic.Calculus.inst p a))</span>
+<span id="L13">  13   | dist {n} (p : Form S n) (q : Form S (n+1)) :</span>
+<span id="L14">  14       Base S (.imp (.all (.imp (weak p) q)) (.imp p (.all q)))</span>
+<span id="L15">  15   | refl {n} (a : Term S n) : Base S (.atom (.eq a a))</span>
+<span id="L16">  16   | replace {n} (p : Form S (n+1)) (a b : Term S n) :</span>
+<span id="L17">  17       Base S (.imp (.atom (.eq a b)) (.imp (inst p a) (inst p b)))</span>
+<span id="L18">  18   | rigidF {n} (a b : Term S n) : Base S (.imp (.atom (.eq a b)) (.future (.atom (.eq a b))))</span>
+<span id="L19">  19   | rigidH {n} (a b : Term S n) : Base S (.imp (.atom (.eq a b)) (.past (.atom (.eq a b))))</span>
+<span id="L20">  20   | neqF {n} (a b : Term S n) : Base S (.imp (.neg (.atom (.eq a b))) (.future (.neg (.atom (.eq a b)))))</span>
+<span id="L21">  21   | neqH {n} (a b : Term S n) : Base S (.imp (.neg (.atom (.eq a b))) (.past (.neg (.atom (.eq a b)))))</span>
+<span id="L22">  22   | kF {n} (p q : Form S n) : Base S (.imp (.future (.imp p q)) (.imp (.future p) (.future q)))</span>
+<span id="L23">  23   | kH {n} (p q : Form S n) : Base S (.imp (.past (.imp p q)) (.imp (.past p) (.past q)))</span>
+<span id="L24">  24   | fourF {n} (p : Form S n) : Base S (.imp (.future p) (.future (.future p)))</span>
+<span id="L25">  25   | fourH {n} (p : Form S n) : Base S (.imp (.past p) (.past (.past p)))</span>
+<span id="L26">  26   | tcF {n} (p : Form S n) : Base S (.imp p (.future (P p)))</span>
+<span id="L27">  27   | tcH {n} (p : Form S n) : Base S (.imp p (.past (F p)))</span>
+<span id="L28">  28   | nbP {n} (p : Form S n) : Base S (.imp (P (F p)) (disj (P p) (disj p (F p))))</span>
+<span id="L29">  29   | nbM {n} (p : Form S n) : Base S (.imp (F (P p)) (disj (F p) (disj p (P p))))</span>
+<span id="L30">  30   | bfF {n} (p : Form S (n+1)) : Base S (.imp (.all (.future p)) (.future (.all p)))</span>
+<span id="L31">  31   | cbfF {n} (p : Form S (n+1)) : Base S (.imp (.future (.all p)) (.all (.future p)))</span>
+<span id="L32">  32   | bfH {n} (p : Form S (n+1)) : Base S (.imp (.all (.past p)) (.past (.all p)))</span>
+<span id="L33">  33   | cbfH {n} (p : Form S (n+1)) : Base S (.imp (.past (.all p)) (.all (.past p)))</span>
+<span id="L34">  34 </span>
+<span id="L35">  35 </span>
+<span id="L36">  36   | mp {n} {p q : Form S n} : Base S (.imp p q) → Base S p → Base S q</span>
+<span id="L37">  37   | gen {n} {p : Form S (n+1)} : Base S p → Base S (.all p)</span>
+<span id="L38">  38   | necF {n} {p : Form S n} : Base S p → Base S (.future p)</span>
+<span id="L39">  39   | necH {n} {p : Form S n} : Base S p → Base S (.past p)</span>
+<span id="L40">  40 </span>
+<span id="L41">  41 def eraseAtom : Atom S n → Form S n</span>
+<span id="L42">  42   | .ex a | .real a =&gt; .atom (.eq a a)</span>
+<span id="L43">  43   | a =&gt; .atom a</span>
+<span id="L44">  44 </span>
+<span id="L45">  45 def erase : Form S n → Form S n</span>
+<span id="L46">  46   | .atom a =&gt; eraseAtom a</span>
+<span id="L47">  47   | .neg p =&gt; .neg (erase p)</span>
+<span id="L48">  48   | .imp p q =&gt; .imp (erase p) (erase q)</span>
+<span id="L49">  49   | .all p =&gt; .all (erase p)</span>
+<span id="L50">  50   | .future p =&gt; .future (erase p)</span>
+<span id="L51">  51   | .past p =&gt; .past (erase p)</span>
+<span id="L52">  52 </span>
+<span id="L53">  53 theorem eraseAtom_subst (σ : Fin n → Term S m) (a : Atom S n) :</span>
+<span id="L54">  54     eraseAtom (substAtom σ a) = substForm σ (eraseAtom a) := by</span>
+<span id="L55">  55   cases a &lt;;&gt; rfl</span>
+<span id="L56">  56 </span>
+<span id="L57">  57 theorem erase_subst (p : Form S n) : ∀ {m} (σ : Fin n → Term S m),</span>
+<span id="L58">  58     erase (substForm σ p) = substForm σ (erase p) := by</span>
+<span id="L59">  59   induction p with</span>
+<span id="L60">  60   | atom a =&gt; exact fun σ =&gt; eraseAtom_subst σ a</span>
+<span id="L61">  61   | neg p ih =&gt; exact fun σ =&gt; congrArg Form.neg (ih σ)</span>
+<span id="L62">  62   | imp p q ip iq =&gt; intro m σ; simp only [substForm, erase, ip σ, iq σ]</span>
+<span id="L63">  63   | all p ih =&gt; exact fun σ =&gt; congrArg Form.all (ih (liftSub σ))</span>
+<span id="L64">  64   | future p ih =&gt; exact fun σ =&gt; congrArg Form.future (ih σ)</span>
+<span id="L65">  65   | past p ih =&gt; exact fun σ =&gt; congrArg Form.past (ih σ)</span>
+<span id="L66">  66 </span>
+<span id="L67">  67 theorem erase_inst (p : Form S (n+1)) (a : Term S n) :</span>
+<span id="L68">  68     erase (inst p a) = inst (erase p) a := erase_subst p _</span>
+<span id="L69">  69 </span>
+<span id="L70">  70 theorem erase_weak (p : Form S n) : erase (weak p) = weak (erase p) := erase_subst p _</span>
+<span id="L71">  71 </span>
+<span id="L72">  72 theorem erase_prop (p : BoolForm) (v : Nat → Form S n) :</span>
+<span id="L73">  73     erase (substProp v p) = substProp (fun i =&gt; erase (v i)) p := by</span>
+<span id="L74">  74   induction p with</span>
+<span id="L75">  75   | var i =&gt; rfl</span>
+<span id="L76">  76   | neg p ih =&gt; exact congrArg Form.neg ih</span>
+<span id="L77">  77   | imp p q ip iq =&gt; simp only [substProp, erase, ip, iq]</span>
+<span id="L78">  78 </span>
+<span id="L79">  79 def cleanAtom : Atom S n → Prop</span>
+<span id="L80">  80   | .ex _ | .real _ =&gt; False</span>
+<span id="L81">  81   | _ =&gt; True</span>
+<span id="L82">  82 </span>
+<span id="L83">  83 def clean : Form S n → Prop</span>
+<span id="L84">  84   | .atom a =&gt; cleanAtom a</span>
+<span id="L85">  85   | .neg p | .all p | .future p | .past p =&gt; clean p</span>
+<span id="L86">  86   | .imp p q =&gt; clean p ∧ clean q</span>
+<span id="L87">  87 </span>
+<span id="L88">  88 theorem clean_eraseAtom (a : Atom S n) : clean (eraseAtom a) := by</span>
+<span id="L89">  89   cases a &lt;;&gt; simp [eraseAtom, clean, cleanAtom]</span>
+<span id="L90">  90 </span>
+<span id="L91">  91 theorem clean_erase (p : Form S n) : clean (erase p) := by</span>
+<span id="L92">  92   induction p with</span>
+<span id="L93">  93   | atom a =&gt; exact clean_eraseAtom a</span>
+<span id="L94">  94   | neg p ih =&gt; exact ih</span>
+<span id="L95">  95   | imp p q ip iq =&gt; exact ⟨ip, iq⟩</span>
+<span id="L96">  96   | all p ih =&gt; exact ih</span>
+<span id="L97">  97   | future p ih =&gt; exact ih</span>
+<span id="L98">  98   | past p ih =&gt; exact ih</span>
+<span id="L99">  99 </span>
+<span id="L100"> 100 theorem erase_fixed (p : Form S n) (hp : clean p) :</span>
+<span id="L101"> 101     erase p = p := by</span>
+<span id="L102"> 102   induction p with</span>
+<span id="L103"> 103   | atom a =&gt;</span>
+<span id="L104"> 104     cases a with</span>
+<span id="L105"> 105     | eq a b =&gt; rfl</span>
+<span id="L106"> 106     | ex a =&gt; exact False.elim hp</span>
+<span id="L107"> 107     | real a =&gt; exact False.elim hp</span>
+<span id="L108"> 108     | rel r ts =&gt; rfl</span>
+<span id="L109"> 109   | neg p ih =&gt; exact congrArg Form.neg (ih hp)</span>
+<span id="L110"> 110   | imp p q ip iq =&gt; simp only [erase, ip hp.1, iq hp.2]</span>
+<span id="L111"> 111   | all p ih =&gt; exact congrArg Form.all (ih hp)</span>
+<span id="L112"> 112   | future p ih =&gt; exact congrArg Form.future (ih hp)</span>
+<span id="L113"> 113   | past p ih =&gt; exact congrArg Form.past (ih hp)</span>
+<span id="L114"> 114 </span>
+<span id="L115"> 115 theorem theorem_weaken {p q : Form S n} (hq : Base S q) : Base S (.imp p q) :=</span>
+<span id="L116"> 116   Base.mp (Base.taut (.imp (.var 0) (.imp (.var 1) (.var 0)))</span>
+<span id="L117"> 117     (fun i =&gt; if i = 0 then q else p) (fun _ h _ =&gt; h)) hq</span>
+<span id="L118"> 118 </span>
+<span id="L119"> 119 theorem translate {p : Form S n} (hp : Deriv S p) : Base S (erase p) := by</span>
+<span id="L120"> 120   induction hp with</span>
+<span id="L121"> 121   | taut p v h =&gt;</span>
+<span id="L122"> 122     rw [erase_prop]</span>
+<span id="L123"> 123     exact Base.taut p _ h</span>
+<span id="L124"> 124   | inst p a =&gt;</span>
+<span id="L125"> 125     simp only [erase, erase_inst]</span>
+<span id="L126"> 126     exact Base.inst _ a</span>
+<span id="L127"> 127   | dist p q =&gt;</span>
+<span id="L128"> 128     simp only [erase, erase_weak]</span>
+<span id="L129"> 129     exact Base.dist _ _</span>
+<span id="L130"> 130   | refl a =&gt; exact Base.refl a</span>
+<span id="L131"> 131   | replace p a b =&gt;</span>
+<span id="L132"> 132     simp only [erase, erase_inst]</span>
+<span id="L133"> 133     exact Base.replace _ _ _</span>
+<span id="L134"> 134   | rigidF a b =&gt; exact Base.rigidF a b</span>
+<span id="L135"> 135   | rigidH a b =&gt; exact Base.rigidH a b</span>
+<span id="L136"> 136   | neqF a b =&gt; exact Base.neqF a b</span>
+<span id="L137"> 137   | neqH a b =&gt; exact Base.neqH a b</span>
+<span id="L138"> 138   | kF p q =&gt; exact Base.kF _ _</span>
+<span id="L139"> 139   | kH p q =&gt; exact Base.kH _ _</span>
+<span id="L140"> 140   | fourF p =&gt; exact Base.fourF _</span>
+<span id="L141"> 141   | fourH p =&gt; exact Base.fourH _</span>
+<span id="L142"> 142   | tcF p =&gt; exact Base.tcF _</span>
+<span id="L143"> 143   | tcH p =&gt; exact Base.tcH _</span>
+<span id="L144"> 144   | nbP p =&gt; exact Base.nbP _</span>
+<span id="L145"> 145   | nbM p =&gt; exact Base.nbM _</span>
+<span id="L146"> 146   | bfF p =&gt; exact Base.bfF _</span>
+<span id="L147"> 147   | cbfF p =&gt; exact Base.cbfF _</span>
+<span id="L148"> 148   | bfH p =&gt; exact Base.bfH _</span>
+<span id="L149"> 149   | cbfH p =&gt; exact Base.cbfH _</span>
+<span id="L150"> 150   | er1 =&gt; exact Base.gen (theorem_weaken (p := .atom (.eq (.var 0) (.var 0))) (Base.refl _))</span>
+<span id="L151"> 151   | er2 =&gt; exact Base.gen (theorem_weaken (p := P (.atom (.eq (.var 0) (.var 0)))) (Base.refl _))</span>
+<span id="L152"> 152   | mp hp hq ip iq =&gt; exact Base.mp ip iq</span>
+<span id="L153"> 153   | gen hp ih =&gt; exact Base.gen ih</span>
+<span id="L154"> 154   | necF hp ih =&gt; exact Base.necF ih</span>
+<span id="L155"> 155   | necH hp ih =&gt; exact Base.necH ih</span>
+<span id="L156"> 156 </span>
+<span id="L157"> 157 theorem conservative {p : Form S n} (hp : clean p) (h : Deriv S p) : Base S p := by</span>
+<span id="L158"> 158   have ht := translate h</span>
+<span id="L159"> 159   rw [erase_fixed p hp] at ht</span>
+<span id="L160"> 160   exact ht</span>
+<span id="L161"> 161 </span>
+<span id="L162"> 162 /- The closed clean instance is the scope of the source theorem. -/</span>
+<span id="L163"> 163 theorem closed_conservative {p : Form S 0} (hp : clean p)</span>
+<span id="L164"> 164     (h : Deriv S p) : Base S p := conservative hp h</span>
+<span id="L165"> 165 </span>
+<span id="L166"> 166 end ERL.Logic.Conservativity</span>
+<span id="L167"> 167 </span>
+<span id="L168"> 168 </span></pre>

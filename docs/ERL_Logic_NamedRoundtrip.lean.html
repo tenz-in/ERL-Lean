@@ -1,0 +1,107 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/NamedRoundtrip.lean</title><a href="index.html">Index</a><h1>ERL/Logic/NamedRoundtrip.lean</h1><pre><span id="L1">   1 import ERL.Logic.Named</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Preparatory context lemma for the scoped-to-named translation. -/</span>
+<span id="L4">   4 namespace ERL.Logic.Named</span>
+<span id="L5">   5 </span>
+<span id="L6">   6 def nameBound : List String → Nat</span>
+<span id="L7">   7   | [] =&gt; 0</span>
+<span id="L8">   8   | x :: xs =&gt; x.length + nameBound xs</span>
+<span id="L9">   9 </span>
+<span id="L10">  10 theorem length_le_bound (names : List String) {x : String} (h : x ∈ names) :</span>
+<span id="L11">  11     x.length ≤ nameBound names := by</span>
+<span id="L12">  12   induction names with</span>
+<span id="L13">  13   | nil =&gt; simp at h</span>
+<span id="L14">  14   | cons y ys ih =&gt;</span>
+<span id="L15">  15     simp only [List.mem_cons] at h</span>
+<span id="L16">  16     rcases h with rfl | h</span>
+<span id="L17">  17     · simp [nameBound]</span>
+<span id="L18">  18     · have := ih h</span>
+<span id="L19">  19       simp only [nameBound]</span>
+<span id="L20">  20       omega</span>
+<span id="L21">  21 </span>
+<span id="L22">  22 def fresh (names : List String) : String := ⟨List.replicate (nameBound names + 1) &#x27;a&#x27;⟩</span>
+<span id="L23">  23 </span>
+<span id="L24">  24 theorem fresh_not_mem (names : List String) : fresh names ∉ names := by</span>
+<span id="L25">  25   intro h</span>
+<span id="L26">  26   have hb := length_le_bound names h</span>
+<span id="L27">  27   simp [fresh, String.length] at hb</span>
+<span id="L28">  28   omega</span>
+<span id="L29">  29 </span>
+<span id="L30">  30 theorem resolve_get (names : List String) (distinct : names.Nodup)</span>
+<span id="L31">  31     (i : Fin names.length) : resolve (names.get i) names = some i := by</span>
+<span id="L32">  32   induction names with</span>
+<span id="L33">  33   | nil =&gt; exact Fin.elim0 i</span>
+<span id="L34">  34   | cons name names ih =&gt;</span>
+<span id="L35">  35     have hn := (List.nodup_cons.mp distinct)</span>
+<span id="L36">  36     refine Fin.cases ?_ (fun j =&gt; ?_) i</span>
+<span id="L37">  37     · simp [resolve]</span>
+<span id="L38">  38     · have hne : names.get j ≠ name := fun h =&gt; hn.1 (h ▸ names.get_mem j)</span>
+<span id="L39">  39       change (if names.get j = name then _ else _) = _</span>
+<span id="L40">  40       rw [if_neg hne]</span>
+<span id="L41">  41       change Option.map Fin.succ (resolve (names.get j) names) = some j.succ</span>
+<span id="L42">  42       rw [ih hn.2 j]</span>
+<span id="L43">  43       rfl</span>
+<span id="L44">  44 </span>
+<span id="L45">  45 /-- The scoped fragment contains E on variables and the covered connectives. -/</span>
+<span id="L46">  46 inductive Scoped : Nat → Type where</span>
+<span id="L47">  47   | ex : Fin n → Scoped n</span>
+<span id="L48">  48   | neg : Scoped n → Scoped n</span>
+<span id="L49">  49   | imp : Scoped n → Scoped n → Scoped n</span>
+<span id="L50">  50   | all : Scoped (n+1) → Scoped n</span>
+<span id="L51">  51   | future : Scoped n → Scoped n</span>
+<span id="L52">  52   | past : Scoped n → Scoped n</span>
+<span id="L53">  53 </span>
+<span id="L54">  54 def embed (S : ERL.Logic.Sig) : Scoped n → ERL.Logic.Form S n</span>
+<span id="L55">  55   | .ex i =&gt; .atom (.ex (.var i))</span>
+<span id="L56">  56   | .neg p =&gt; .neg (embed S p)</span>
+<span id="L57">  57   | .imp p q =&gt; .imp (embed S p) (embed S q)</span>
+<span id="L58">  58   | .all p =&gt; .all (embed S p)</span>
+<span id="L59">  59   | .future p =&gt; .future (embed S p)</span>
+<span id="L60">  60   | .past p =&gt; .past (embed S p)</span>
+<span id="L61">  61 </span>
+<span id="L62">  62 def toNamed : (p : Scoped n) → (names : List String) → names.length = n → Formula</span>
+<span id="L63">  63   | .ex i, names, h =&gt; .existsNow (names.get (h ▸ i))</span>
+<span id="L64">  64   | .neg p, names, h =&gt; .neg (toNamed p names h)</span>
+<span id="L65">  65   | .imp p q, names, h =&gt; .imp (toNamed p names h) (toNamed q names h)</span>
+<span id="L66">  66   | .all p, names, h =&gt; .all (fresh names) (toNamed p (fresh names :: names) (by simp [h]))</span>
+<span id="L67">  67   | .future p, names, h =&gt; .future (toNamed p names h)</span>
+<span id="L68">  68   | .past p, names, h =&gt; .past (toNamed p names h)</span>
+<span id="L69">  69 </span>
+<span id="L70">  70 theorem roundtrip (S : ERL.Logic.Sig) (p : Scoped n) :</span>
+<span id="L71">  71     ∀ (names : List String) (h : names.length = n), names.Nodup →</span>
+<span id="L72">  72       translate S names (toNamed p names h) = some (h ▸ embed S p) := by</span>
+<span id="L73">  73   induction p with</span>
+<span id="L74">  74   | ex i =&gt;</span>
+<span id="L75">  75     intro names h hn</span>
+<span id="L76">  76     cases h</span>
+<span id="L77">  77     change Option.map (fun j =&gt; ERL.Logic.Form.atom (ERL.Logic.Atom.ex (ERL.Logic.Term.var j)))</span>
+<span id="L78">  78       (resolve (names.get i) names) = _</span>
+<span id="L79">  79     rw [resolve_get names hn i]</span>
+<span id="L80">  80     rfl</span>
+<span id="L81">  81   | neg p ih =&gt;</span>
+<span id="L82">  82     intro names h hn; cases h</span>
+<span id="L83">  83     simp [toNamed, translate, ih names rfl hn, embed]</span>
+<span id="L84">  84   | imp p q ip iq =&gt;</span>
+<span id="L85">  85     intro names h hn; cases h</span>
+<span id="L86">  86     simp [toNamed, translate, ip names rfl hn, iq names rfl hn, embed]</span>
+<span id="L87">  87   | all p ih =&gt;</span>
+<span id="L88">  88     intro names h hn; cases h</span>
+<span id="L89">  89     have hd : (fresh names :: names).Nodup := List.nodup_cons.mpr ⟨fresh_not_mem names, hn⟩</span>
+<span id="L90">  90     simpa [toNamed, translate, embed] using ih (fresh names :: names) rfl hd</span>
+<span id="L91">  91   | future p ih =&gt;</span>
+<span id="L92">  92     intro names h hn; cases h</span>
+<span id="L93">  93     simp [toNamed, translate, ih names rfl hn, embed]</span>
+<span id="L94">  94   | past p ih =&gt;</span>
+<span id="L95">  95     intro names h hn; cases h</span>
+<span id="L96">  96     simp [toNamed, translate, ih names rfl hn, embed]</span>
+<span id="L97">  97 </span>
+<span id="L98">  98 example (S : ERL.Logic.Sig) :</span>
+<span id="L99">  99     translate S [] (toNamed (.all (.all (.imp (.ex 1) (.ex 0)))) [] rfl) =</span>
+<span id="L100"> 100       some (.all (.all (.imp (.atom (.ex (.var 1))) (.atom (.ex (.var 0)))))) := rfl</span>
+<span id="L101"> 101 </span>
+<span id="L102"> 102 example (S : ERL.Logic.Sig) :</span>
+<span id="L103"> 103     translate S [] (toNamed (.all (.future (.past (.ex 0)))) [] rfl) =</span>
+<span id="L104"> 104       some (.all (.future (.past (.atom (.ex (.var 0)))))) := rfl</span>
+<span id="L105"> 105 </span>
+<span id="L106"> 106 end ERL.Logic.Named</span>
+<span id="L107"> 107 </span></pre>

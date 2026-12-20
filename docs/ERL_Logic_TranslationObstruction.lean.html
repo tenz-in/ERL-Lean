@@ -1,0 +1,54 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/TranslationObstruction.lean</title><a href="index.html">Index</a><h1>ERL/Logic/TranslationObstruction.lean</h1><pre><span id="L1">   1 import ERL.Logic.RealityReduct</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Phase 0 II-09, ERL II Corollary 9, p. 17. Reflection on the</span>
+<span id="L4">   4    defining sentence suffices for the obstruction. -/</span>
+<span id="L5">   5 namespace ERL.Logic.TranslationObstruction</span>
+<span id="L6">   6 open ERL.Logic.RealityReduct</span>
+<span id="L7">   7 open ERL.Logic.Elimination (noR)</span>
+<span id="L8">   8 </span>
+<span id="L9">   9 def definitionSentence (δ : Form S 1) : Form S 0 :=</span>
+<span id="L10">  10   .all (iffF (.atom (.real (.var 0))) δ)</span>
+<span id="L11">  11 </span>
+<span id="L12">  12 def translatedSentence (δ : Form S 1) : Form S 0 := .all (iffF δ δ)</span>
+<span id="L13">  13 </span>
+<span id="L14">  14 def ValidOn (K : Model S Unit (Fin 3) → Prop) (p : Form S 0) :=</span>
+<span id="L15">  15   ∀ M, K M → ∀ t g, sat M t g p</span>
+<span id="L16">  16 </span>
+<span id="L17">  17 theorem translated_valid (M : Model S T D) (δ : Form S 1) :</span>
+<span id="L18">  18     ∀ t g, sat M t g (translatedSentence δ) := by</span>
+<span id="L19">  19   intro t g d</span>
+<span id="L20">  20   change sat M t (Fin.cases d g) (iffF δ δ)</span>
+<span id="L21">  21   rw [sat_iffF]</span>
+<span id="L22">  22 </span>
+<span id="L23">  23 theorem definition_valid_iff (M : Model S T D) (δ : Form S 1) :</span>
+<span id="L24">  24     (∀ t g, sat M t g (definitionSentence δ)) ↔ DefinesR M δ := by</span>
+<span id="L25">  25   constructor</span>
+<span id="L26">  26   · intro h t g</span>
+<span id="L27">  27     have hh := h t Fin.elim0 (g 0)</span>
+<span id="L28">  28     change sat M t (Fin.cases (g 0) Fin.elim0) (iffF (.atom (.real (.var 0))) δ) at hh</span>
+<span id="L29">  29     rw [sat_iffF] at hh</span>
+<span id="L30">  30     have he : Fin.cases (g 0) Fin.elim0 = g := by</span>
+<span id="L31">  31       funext i</span>
+<span id="L32">  32       exact Fin.cases rfl (fun j =&gt; Fin.elim0 j) i</span>
+<span id="L33">  33     rw [he] at hh</span>
+<span id="L34">  34     exact hh.symm</span>
+<span id="L35">  35   · intro h t g d</span>
+<span id="L36">  36     change sat M t (Fin.cases d g) (iffF (.atom (.real (.var 0))) δ)</span>
+<span id="L37">  37     rw [sat_iffF]</span>
+<span id="L38">  38     exact (h t (Fin.cases d g)).symm</span>
+<span id="L39">  39 </span>
+<span id="L40">  40 /- A uniform compositional replacement sends the test sentence to the</span>
+<span id="L41">  41    displayed tautology. Reflection alone on that sentence is impossible.</span>
+<span id="L42">  42    The hypothesis also permits translations specified up to validity. -/</span>
+<span id="L43">  43 theorem no_reflecting_translation (S : Sig) (K : Model S Unit (Fin 3) → Prop)</span>
+<span id="L44">  44     (h₁ : K (withR (base S) rOne)) (h₂ : K (withR (base S) rTwo))</span>
+<span id="L45">  45     (δ : Form S 1) (hδ : noR δ) (τ : Form S 0 → Form S 0)</span>
+<span id="L46">  46     (htest : ValidOn K (τ (definitionSentence δ)) ↔ ValidOn K (translatedSentence δ)) :</span>
+<span id="L47">  47     ¬ (ValidOn K (τ (definitionSentence δ)) → ValidOn K (definitionSentence δ)) := by</span>
+<span id="L48">  48   intro reflect</span>
+<span id="L49">  49   have ht : ValidOn K (translatedSentence δ) := fun M _ =&gt; translated_valid M δ</span>
+<span id="L50">  50   have hd := reflect (htest.2 ht)</span>
+<span id="L51">  51   apply no_uniform_definition S K h₁ h₂</span>
+<span id="L52">  52   exact ⟨δ, hδ, fun M hm =&gt; (definition_valid_iff M δ).1 (hd M hm)⟩</span>
+<span id="L53">  53 </span>
+<span id="L54">  54 end ERL.Logic.TranslationObstruction</span></pre>

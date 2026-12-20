@@ -1,0 +1,424 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Named.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Named.lean</h1><pre><span id="L1">   1 import ERL.Logic.Semantics</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Named fragment of I pp.4–5. Contexts list nearest binders first. -/</span>
+<span id="L4">   4 namespace ERL.Logic.Named</span>
+<span id="L5">   5 open ERL.Logic</span>
+<span id="L6">   6 </span>
+<span id="L7">   7 inductive Formula where</span>
+<span id="L8">   8   | existsNow : String → Formula</span>
+<span id="L9">   9   | all : String → Formula → Formula</span>
+<span id="L10">  10   | conj : Formula → Formula → Formula</span>
+<span id="L11">  11   | neg : Formula → Formula</span>
+<span id="L12">  12   | imp : Formula → Formula → Formula</span>
+<span id="L13">  13   | future : Formula → Formula</span>
+<span id="L14">  14   | past : Formula → Formula</span>
+<span id="L15">  15 </span>
+<span id="L16">  16 def resolve (x : String) : (names : List String) → Option (Fin names.length)</span>
+<span id="L17">  17   | [] =&gt; none</span>
+<span id="L18">  18   | y :: ys =&gt; if x = y then some ⟨0, Nat.zero_lt_succ _⟩ else (resolve x ys).map Fin.succ</span>
+<span id="L19">  19 </span>
+<span id="L20">  20 def translate (S : Sig) (names : List String) : Formula → Option (Form S names.length)</span>
+<span id="L21">  21   | .existsNow x =&gt; (resolve x names).map (fun i =&gt; .atom (.ex (.var i)))</span>
+<span id="L22">  22   | .all x p =&gt; (translate S (x :: names) p).map Form.all</span>
+<span id="L23">  23   | .conj p q =&gt; do</span>
+<span id="L24">  24       let a ← translate S names p</span>
+<span id="L25">  25       let b ← translate S names q</span>
+<span id="L26">  26       pure (ERL.Logic.conj a b)</span>
+<span id="L27">  27   | .neg p =&gt; (translate S names p).map Form.neg</span>
+<span id="L28">  28   | .imp p q =&gt; do</span>
+<span id="L29">  29       let a ← translate S names p</span>
+<span id="L30">  30       let b ← translate S names q</span>
+<span id="L31">  31       pure (Form.imp a b)</span>
+<span id="L32">  32   | .future p =&gt; (translate S names p).map Form.future</span>
+<span id="L33">  33   | .past p =&gt; (translate S names p).map Form.past</span>
+<span id="L34">  34 </span>
+<span id="L35">  35 def closed (S : Sig) (p : Formula) : Option (Form S 0) := translate S [] p</span>
+<span id="L36">  36 </span>
+<span id="L37">  37 /- Free occurrence and the direct, unrenamed free-for test for a variable. -/</span>
+<span id="L38">  38 def occursFree (x : String) : Formula → Bool</span>
+<span id="L39">  39   | .existsNow z =&gt; x == z</span>
+<span id="L40">  40   | .all z p =&gt; x != z &amp;&amp; occursFree x p</span>
+<span id="L41">  41   | .conj p q =&gt; occursFree x p || occursFree x q</span>
+<span id="L42">  42   | .neg p =&gt; occursFree x p</span>
+<span id="L43">  43   | .imp p q =&gt; occursFree x p || occursFree x q</span>
+<span id="L44">  44   | .future p | .past p =&gt; occursFree x p</span>
+<span id="L45">  45 </span>
+<span id="L46">  46 inductive FreeOccurrence (x : String) : Formula → Prop where</span>
+<span id="L47">  47   | atom : FreeOccurrence x (.existsNow x)</span>
+<span id="L48">  48   | under {z p} : x ≠ z → FreeOccurrence x p → FreeOccurrence x (.all z p)</span>
+<span id="L49">  49   | left {p q} : FreeOccurrence x p → FreeOccurrence x (.conj p q)</span>
+<span id="L50">  50   | right {p q} : FreeOccurrence x q → FreeOccurrence x (.conj p q)</span>
+<span id="L51">  51   | neg {p} : FreeOccurrence x p → FreeOccurrence x (.neg p)</span>
+<span id="L52">  52   | impLeft {p q} : FreeOccurrence x p → FreeOccurrence x (.imp p q)</span>
+<span id="L53">  53   | impRight {p q} : FreeOccurrence x q → FreeOccurrence x (.imp p q)</span>
+<span id="L54">  54   | future {p} : FreeOccurrence x p → FreeOccurrence x (.future p)</span>
+<span id="L55">  55   | past {p} : FreeOccurrence x p → FreeOccurrence x (.past p)</span>
+<span id="L56">  56 </span>
+<span id="L57">  57 theorem occursFree_correct (x : String) (p : Formula) :</span>
+<span id="L58">  58     occursFree x p = true ↔ FreeOccurrence x p := by</span>
+<span id="L59">  59   induction p with</span>
+<span id="L60">  60   | existsNow z =&gt;</span>
+<span id="L61">  61     simp only [occursFree, beq_iff_eq]</span>
+<span id="L62">  62     constructor</span>
+<span id="L63">  63     · intro h; subst z; exact .atom</span>
+<span id="L64">  64     · intro h; cases h; rfl</span>
+<span id="L65">  65   | all z p ih =&gt;</span>
+<span id="L66">  66     simp only [occursFree, Bool.and_eq_true, bne_iff_ne, ih]</span>
+<span id="L67">  67     constructor</span>
+<span id="L68">  68     · rintro ⟨h, hp⟩; exact .under h hp</span>
+<span id="L69">  69     · intro h; cases h with | under h hp =&gt; exact ⟨h, hp⟩</span>
+<span id="L70">  70   | conj p q ip iq =&gt;</span>
+<span id="L71">  71     simp only [occursFree, Bool.or_eq_true, ip, iq]</span>
+<span id="L72">  72     constructor</span>
+<span id="L73">  73     · rintro (h | h); exact .left h; exact .right h</span>
+<span id="L74">  74     · intro h; cases h with | left h =&gt; exact Or.inl h | right h =&gt; exact Or.inr h</span>
+<span id="L75">  75   | neg p ih =&gt;</span>
+<span id="L76">  76     simp only [occursFree, ih]</span>
+<span id="L77">  77     constructor</span>
+<span id="L78">  78     · exact FreeOccurrence.neg</span>
+<span id="L79">  79     · intro h; cases h with | neg h =&gt; exact h</span>
+<span id="L80">  80   | imp p q ip iq =&gt;</span>
+<span id="L81">  81     simp only [occursFree, Bool.or_eq_true, ip, iq]</span>
+<span id="L82">  82     constructor</span>
+<span id="L83">  83     · rintro (h | h); exact .impLeft h; exact .impRight h</span>
+<span id="L84">  84     · intro h; cases h with | impLeft h =&gt; exact Or.inl h | impRight h =&gt; exact Or.inr h</span>
+<span id="L85">  85   | future p ih =&gt;</span>
+<span id="L86">  86     simp only [occursFree, ih]</span>
+<span id="L87">  87     constructor</span>
+<span id="L88">  88     · exact FreeOccurrence.future</span>
+<span id="L89">  89     · intro h; cases h with | future h =&gt; exact h</span>
+<span id="L90">  90   | past p ih =&gt;</span>
+<span id="L91">  91     simp only [occursFree, ih]</span>
+<span id="L92">  92     constructor</span>
+<span id="L93">  93     · exact FreeOccurrence.past</span>
+<span id="L94">  94     · intro h; cases h with | past h =&gt; exact h</span>
+<span id="L95">  95 </span>
+<span id="L96">  96 def freeForCheck (replacement target : String) : Formula → Bool</span>
+<span id="L97">  97   | .existsNow _ =&gt; true</span>
+<span id="L98">  98   | .all binder p =&gt;</span>
+<span id="L99">  99     if binder = target then true</span>
+<span id="L100"> 100     else if binder = replacement then !(occursFree target p)</span>
+<span id="L101"> 101     else freeForCheck replacement target p</span>
+<span id="L102"> 102   | .conj p q =&gt; freeForCheck replacement target p &amp;&amp; freeForCheck replacement target q</span>
+<span id="L103"> 103   | .neg p =&gt; freeForCheck replacement target p</span>
+<span id="L104"> 104   | .imp p q =&gt; freeForCheck replacement target p &amp;&amp; freeForCheck replacement target q</span>
+<span id="L105"> 105   | .future p | .past p =&gt; freeForCheck replacement target p</span>
+<span id="L106"> 106 </span>
+<span id="L107"> 107 inductive FreeFor (replacement target : String) : Formula → Prop where</span>
+<span id="L108"> 108   | atom (z) : FreeFor replacement target (.existsNow z)</span>
+<span id="L109"> 109   | shadow (p) : FreeFor replacement target (.all target p)</span>
+<span id="L110"> 110   | captureBinder {p} : replacement ≠ target → ¬ FreeOccurrence target p →</span>
+<span id="L111"> 111       FreeFor replacement target (.all replacement p)</span>
+<span id="L112"> 112   | other {binder p} : binder ≠ target → binder ≠ replacement →</span>
+<span id="L113"> 113       FreeFor replacement target p → FreeFor replacement target (.all binder p)</span>
+<span id="L114"> 114   | conj {p q} : FreeFor replacement target p → FreeFor replacement target q →</span>
+<span id="L115"> 115       FreeFor replacement target (.conj p q)</span>
+<span id="L116"> 116   | neg {p} : FreeFor replacement target p → FreeFor replacement target (.neg p)</span>
+<span id="L117"> 117   | imp {p q} : FreeFor replacement target p → FreeFor replacement target q →</span>
+<span id="L118"> 118       FreeFor replacement target (.imp p q)</span>
+<span id="L119"> 119   | future {p} : FreeFor replacement target p → FreeFor replacement target (.future p)</span>
+<span id="L120"> 120   | past {p} : FreeFor replacement target p → FreeFor replacement target (.past p)</span>
+<span id="L121"> 121 </span>
+<span id="L122"> 122 theorem freeForCheck_correct (replacement target : String) (p : Formula) :</span>
+<span id="L123"> 123     freeForCheck replacement target p = true ↔ FreeFor replacement target p := by</span>
+<span id="L124"> 124   induction p with</span>
+<span id="L125"> 125   | existsNow z =&gt; simp [freeForCheck, FreeFor.atom]</span>
+<span id="L126"> 126   | all binder p ih =&gt;</span>
+<span id="L127"> 127     by_cases ht : binder = target</span>
+<span id="L128"> 128     · subst binder; simp [freeForCheck, FreeFor.shadow]</span>
+<span id="L129"> 129     · by_cases hr : binder = replacement</span>
+<span id="L130"> 130       · subst binder</span>
+<span id="L131"> 131         simp only [freeForCheck, ht, if_false, if_true, Bool.not_eq_true&#x27;]</span>
+<span id="L132"> 132         constructor</span>
+<span id="L133"> 133         · intro h; apply FreeFor.captureBinder ht</span>
+<span id="L134"> 134           intro hf; have := (occursFree_correct target p).2 hf; simp [h] at this</span>
+<span id="L135"> 135         · intro h; cases h with</span>
+<span id="L136"> 136           | shadow _ =&gt; contradiction</span>
+<span id="L137"> 137           | captureBinder _ hf =&gt;</span>
+<span id="L138"> 138             cases hv : occursFree target p &lt;;&gt; simp_all [occursFree_correct]</span>
+<span id="L139"> 139           | other _ h _ =&gt; exact False.elim (h rfl)</span>
+<span id="L140"> 140       · simp only [freeForCheck, ht, hr, if_false, ih]</span>
+<span id="L141"> 141         constructor</span>
+<span id="L142"> 142         · exact FreeFor.other ht hr</span>
+<span id="L143"> 143         · intro h; cases h with</span>
+<span id="L144"> 144           | shadow _ =&gt; contradiction</span>
+<span id="L145"> 145           | captureBinder _ _ =&gt; contradiction</span>
+<span id="L146"> 146           | other _ _ hp =&gt; exact hp</span>
+<span id="L147"> 147   | conj p q ip iq =&gt;</span>
+<span id="L148"> 148     simp only [freeForCheck, Bool.and_eq_true, ip, iq]</span>
+<span id="L149"> 149     constructor</span>
+<span id="L150"> 150     · rintro ⟨hp, hq⟩; exact .conj hp hq</span>
+<span id="L151"> 151     · intro h; cases h with | conj hp hq =&gt; exact ⟨hp, hq⟩</span>
+<span id="L152"> 152   | neg p ih =&gt;</span>
+<span id="L153"> 153     simp only [freeForCheck, ih]</span>
+<span id="L154"> 154     constructor</span>
+<span id="L155"> 155     · exact FreeFor.neg</span>
+<span id="L156"> 156     · intro h; cases h with | neg h =&gt; exact h</span>
+<span id="L157"> 157   | imp p q ip iq =&gt;</span>
+<span id="L158"> 158     simp only [freeForCheck, Bool.and_eq_true, ip, iq]</span>
+<span id="L159"> 159     constructor</span>
+<span id="L160"> 160     · rintro ⟨hp, hq⟩; exact .imp hp hq</span>
+<span id="L161"> 161     · intro h; cases h with | imp hp hq =&gt; exact ⟨hp, hq⟩</span>
+<span id="L162"> 162   | future p ih =&gt;</span>
+<span id="L163"> 163     simp only [freeForCheck, ih]</span>
+<span id="L164"> 164     constructor</span>
+<span id="L165"> 165     · exact FreeFor.future</span>
+<span id="L166"> 166     · intro h; cases h with | future h =&gt; exact h</span>
+<span id="L167"> 167   | past p ih =&gt;</span>
+<span id="L168"> 168     simp only [freeForCheck, ih]</span>
+<span id="L169"> 169     constructor</span>
+<span id="L170"> 170     · exact FreeFor.past</span>
+<span id="L171"> 171     · intro h; cases h with | past h =&gt; exact h</span>
+<span id="L172"> 172 </span>
+<span id="L173"> 173 example : freeForCheck &quot;y&quot; &quot;x&quot; (.all &quot;y&quot; (.existsNow &quot;x&quot;)) = false := rfl</span>
+<span id="L174"> 174 example : freeForCheck &quot;y&quot; &quot;x&quot; (.all &quot;z&quot; (.existsNow &quot;x&quot;)) = true := rfl</span>
+<span id="L175"> 175 example : freeForCheck &quot;y&quot; &quot;x&quot; (.all &quot;x&quot; (.all &quot;y&quot; (.existsNow &quot;x&quot;))) = true := rfl</span>
+<span id="L176"> 176 </span>
+<span id="L177"> 177 def update (ρ : String → D) (x : String) (d : D) : String → D :=</span>
+<span id="L178"> 178   fun y =&gt; if y = x then d else ρ y</span>
+<span id="L179"> 179 </span>
+<span id="L180"> 180 def evaluate (M : Model S T D) (t : T) (ρ : String → D) : Formula → Prop</span>
+<span id="L181"> 181   | .existsNow x =&gt; M.E t (ρ x)</span>
+<span id="L182"> 182   | .all x p =&gt; ∀ d, evaluate M t (update ρ x d) p</span>
+<span id="L183"> 183   | .conj p q =&gt; evaluate M t ρ p ∧ evaluate M t ρ q</span>
+<span id="L184"> 184   | .neg p =&gt; ¬ evaluate M t ρ p</span>
+<span id="L185"> 185   | .imp p q =&gt; evaluate M t ρ p → evaluate M t ρ q</span>
+<span id="L186"> 186   | .future p =&gt; ∀ u, M.lt t u → evaluate M u ρ p</span>
+<span id="L187"> 187   | .past p =&gt; ∀ u, M.lt u t → evaluate M u ρ p</span>
+<span id="L188"> 188 </span>
+<span id="L189"> 189 def substitute (replacement target : String) : Formula → Formula</span>
+<span id="L190"> 190   | .existsNow z =&gt; .existsNow (if z = target then replacement else z)</span>
+<span id="L191"> 191   | .all z p =&gt; .all z (if z = target then p else substitute replacement target p)</span>
+<span id="L192"> 192   | .conj p q =&gt; .conj (substitute replacement target p) (substitute replacement target q)</span>
+<span id="L193"> 193   | .neg p =&gt; .neg (substitute replacement target p)</span>
+<span id="L194"> 194   | .imp p q =&gt; .imp (substitute replacement target p) (substitute replacement target q)</span>
+<span id="L195"> 195   | .future p =&gt; .future (substitute replacement target p)</span>
+<span id="L196"> 196   | .past p =&gt; .past (substitute replacement target p)</span>
+<span id="L197"> 197 </span>
+<span id="L198"> 198 theorem evaluate_congr (p : Formula) (M : Model S T D) (t : T) :</span>
+<span id="L199"> 199     ∀ ρ σ, (∀ x, FreeOccurrence x p → ρ x = σ x) →</span>
+<span id="L200"> 200       (evaluate M t ρ p ↔ evaluate M t σ p) := by</span>
+<span id="L201"> 201   induction p generalizing t with</span>
+<span id="L202"> 202   | existsNow z =&gt;</span>
+<span id="L203"> 203     intro ρ σ h</span>
+<span id="L204"> 204     change M.E t (ρ z) ↔ M.E t (σ z)</span>
+<span id="L205"> 205     rw [h z FreeOccurrence.atom]</span>
+<span id="L206"> 206   | all z p ih =&gt;</span>
+<span id="L207"> 207     intro ρ σ h</span>
+<span id="L208"> 208     change (∀ d, evaluate M t (update ρ z d) p) ↔ ∀ d, evaluate M t (update σ z d) p</span>
+<span id="L209"> 209     apply forall_congr&#x27;</span>
+<span id="L210"> 210     intro d</span>
+<span id="L211"> 211     apply ih</span>
+<span id="L212"> 212     intro x hx</span>
+<span id="L213"> 213     by_cases hname : x = z</span>
+<span id="L214"> 214     · simp [update, hname]</span>
+<span id="L215"> 215     · simp [update, hname, h x (FreeOccurrence.under hname hx)]</span>
+<span id="L216"> 216   | conj p q ip iq =&gt;</span>
+<span id="L217"> 217     intro ρ σ h</span>
+<span id="L218"> 218     exact and_congr (ip t ρ σ (fun x hx =&gt; h x (.left hx)))</span>
+<span id="L219"> 219       (iq t ρ σ (fun x hx =&gt; h x (.right hx)))</span>
+<span id="L220"> 220   | neg p ih =&gt;</span>
+<span id="L221"> 221     intro ρ σ h</span>
+<span id="L222"> 222     exact not_congr (ih t ρ σ (fun x hx =&gt; h x (.neg hx)))</span>
+<span id="L223"> 223   | imp p q ip iq =&gt;</span>
+<span id="L224"> 224     intro ρ σ h</span>
+<span id="L225"> 225     exact imp_congr (ip t ρ σ (fun x hx =&gt; h x (.impLeft hx)))</span>
+<span id="L226"> 226       (iq t ρ σ (fun x hx =&gt; h x (.impRight hx)))</span>
+<span id="L227"> 227   | future p ih =&gt;</span>
+<span id="L228"> 228     intro ρ σ h</span>
+<span id="L229"> 229     exact forall_congr&#x27; (fun u =&gt; imp_congr_right (fun _ =&gt; ih u ρ σ (fun x hx =&gt; h x (.future hx))))</span>
+<span id="L230"> 230   | past p ih =&gt;</span>
+<span id="L231"> 231     intro ρ σ h</span>
+<span id="L232"> 232     exact forall_congr&#x27; (fun u =&gt; imp_congr_right (fun _ =&gt; ih u ρ σ (fun x hx =&gt; h x (.past hx))))</span>
+<span id="L233"> 233 </span>
+<span id="L234"> 234 theorem substitute_absent (replacement target : String) (p : Formula)</span>
+<span id="L235"> 235     (h : ¬ FreeOccurrence target p) : substitute replacement target p = p := by</span>
+<span id="L236"> 236   induction p with</span>
+<span id="L237"> 237   | existsNow z =&gt;</span>
+<span id="L238"> 238     have hz : z ≠ target := by</span>
+<span id="L239"> 239       intro he; subst z; exact h FreeOccurrence.atom</span>
+<span id="L240"> 240     simp [substitute, hz]</span>
+<span id="L241"> 241   | all z p ih =&gt;</span>
+<span id="L242"> 242     by_cases hz : z = target</span>
+<span id="L243"> 243     · simp [substitute, hz]</span>
+<span id="L244"> 244     · have hp : ¬ FreeOccurrence target p := fun hp =&gt; h (FreeOccurrence.under (Ne.symm hz) hp)</span>
+<span id="L245"> 245       simp [substitute, hz, ih hp]</span>
+<span id="L246"> 246   | conj p q ip iq =&gt;</span>
+<span id="L247"> 247     simp [substitute, ip (fun hp =&gt; h (.left hp)), iq (fun hq =&gt; h (.right hq))]</span>
+<span id="L248"> 248   | neg p ih =&gt; simp [substitute, ih (fun hp =&gt; h (.neg hp))]</span>
+<span id="L249"> 249   | imp p q ip iq =&gt;</span>
+<span id="L250"> 250     simp [substitute, ip (fun hp =&gt; h (.impLeft hp)), iq (fun hq =&gt; h (.impRight hq))]</span>
+<span id="L251"> 251   | future p ih =&gt; simp [substitute, ih (fun hp =&gt; h (.future hp))]</span>
+<span id="L252"> 252   | past p ih =&gt; simp [substitute, ih (fun hp =&gt; h (.past hp))]</span>
+<span id="L253"> 253 </span>
+<span id="L254"> 254 theorem substitution_semantics (replacement target : String) (p : Formula)</span>
+<span id="L255"> 255     (hf : FreeFor replacement target p) (M : Model S T D) (t : T) (ρ : String → D) :</span>
+<span id="L256"> 256     evaluate M t ρ (substitute replacement target p) ↔</span>
+<span id="L257"> 257       evaluate M t (update ρ target (ρ replacement)) p := by</span>
+<span id="L258"> 258   induction hf generalizing ρ t with</span>
+<span id="L259"> 259   | atom z =&gt;</span>
+<span id="L260"> 260     by_cases hz : z = target &lt;;&gt; simp [substitute, evaluate, update, hz]</span>
+<span id="L261"> 261   | shadow p =&gt;</span>
+<span id="L262"> 262     simp only [substitute, if_pos rfl, evaluate]</span>
+<span id="L263"> 263     apply forall_congr&#x27;</span>
+<span id="L264"> 264     intro d</span>
+<span id="L265"> 265     apply evaluate_congr</span>
+<span id="L266"> 266     intro x hx</span>
+<span id="L267"> 267     by_cases hxt : x = target &lt;;&gt; simp [update, hxt]</span>
+<span id="L268"> 268   | @captureBinder p hne hn =&gt;</span>
+<span id="L269"> 269     simp only [substitute, if_neg hne, evaluate]</span>
+<span id="L270"> 270     rw [substitute_absent replacement target p hn]</span>
+<span id="L271"> 271     apply forall_congr&#x27;</span>
+<span id="L272"> 272     intro d</span>
+<span id="L273"> 273     apply evaluate_congr</span>
+<span id="L274"> 274     intro x hx</span>
+<span id="L275"> 275     have hxt : x ≠ target := fun he =&gt; hn (he ▸ hx)</span>
+<span id="L276"> 276     simp [update, hxt]</span>
+<span id="L277"> 277   | @other binder p ht hr hf ih =&gt;</span>
+<span id="L278"> 278     simp only [substitute, if_neg ht, evaluate]</span>
+<span id="L279"> 279     apply forall_congr&#x27;</span>
+<span id="L280"> 280     intro d</span>
+<span id="L281"> 281     have h := ih t (update ρ binder d)</span>
+<span id="L282"> 282     have he : update (update ρ binder d) target ((update ρ binder d) replacement) =</span>
+<span id="L283"> 283         update (update ρ target (ρ replacement)) binder d := by</span>
+<span id="L284"> 284       funext x</span>
+<span id="L285"> 285       simp only [update]</span>
+<span id="L286"> 286       have hr&#x27; : replacement ≠ binder := Ne.symm hr</span>
+<span id="L287"> 287       by_cases hxb : x = binder &lt;;&gt; by_cases hxt : x = target &lt;;&gt; simp_all</span>
+<span id="L288"> 288     rw [he] at h</span>
+<span id="L289"> 289     exact h</span>
+<span id="L290"> 290   | conj hp hq ip iq =&gt;</span>
+<span id="L291"> 291     exact and_congr (ip t ρ) (iq t ρ)</span>
+<span id="L292"> 292   | neg hp ih =&gt; exact not_congr (ih t ρ)</span>
+<span id="L293"> 293   | imp hp hq ip iq =&gt; exact imp_congr (ip t ρ) (iq t ρ)</span>
+<span id="L294"> 294   | future hp ih =&gt; exact forall_congr&#x27; (fun u =&gt; imp_congr_right (fun _ =&gt; ih u ρ))</span>
+<span id="L295"> 295   | past hp ih =&gt; exact forall_congr&#x27; (fun u =&gt; imp_congr_right (fun _ =&gt; ih u ρ))</span>
+<span id="L296"> 296 </span>
+<span id="L297"> 297 example : substitute &quot;y&quot; &quot;x&quot; (.all &quot;x&quot; (.existsNow &quot;x&quot;)) =</span>
+<span id="L298"> 298     .all &quot;x&quot; (.existsNow &quot;x&quot;) := rfl</span>
+<span id="L299"> 299 example : substitute &quot;y&quot; &quot;x&quot; (.all &quot;z&quot; (.existsNow &quot;x&quot;)) =</span>
+<span id="L300"> 300     .all &quot;z&quot; (.existsNow &quot;y&quot;) := rfl</span>
+<span id="L301"> 301 </span>
+<span id="L302"> 302 def Corresponds (names : List String) (ρ : String → D) (g : Fin names.length → D) :=</span>
+<span id="L303"> 303   ∀ x i, resolve x names = some i → ρ x = g i</span>
+<span id="L304"> 304 </span>
+<span id="L305"> 305 theorem corresponds_extend (names : List String) (ρ : String → D)</span>
+<span id="L306"> 306     (g : Fin names.length → D) (h : Corresponds names ρ g) (x : String) (d : D) :</span>
+<span id="L307"> 307     Corresponds (x :: names) (update ρ x d) (Fin.cases d g) := by</span>
+<span id="L308"> 308   intro y i hi</span>
+<span id="L309"> 309   by_cases hy : y = x</span>
+<span id="L310"> 310   · subst y</span>
+<span id="L311"> 311     simp [resolve] at hi</span>
+<span id="L312"> 312     subst i</span>
+<span id="L313"> 313     simp [update]</span>
+<span id="L314"> 314   · simp [resolve, hy] at hi</span>
+<span id="L315"> 315     obtain ⟨j, hj, rfl⟩ := hi</span>
+<span id="L316"> 316     simpa [update, hy] using h y j hj</span>
+<span id="L317"> 317 </span>
+<span id="L318"> 318 theorem correspondence (p : Formula) : ∀ (names : List String) (M : Model S T D)</span>
+<span id="L319"> 319     (t : T) (ρ : String → D) (g : Fin names.length → D) (q : Form S names.length),</span>
+<span id="L320"> 320     Corresponds names ρ g → translate S names p = some q →</span>
+<span id="L321"> 321     (evaluate M t ρ p ↔ sat M t g q) := by</span>
+<span id="L322"> 322   induction p with</span>
+<span id="L323"> 323   | existsNow x =&gt;</span>
+<span id="L324"> 324     intro names M t ρ g q hc ht</span>
+<span id="L325"> 325     cases hi : resolve x names with</span>
+<span id="L326"> 326     | none =&gt; simp [translate, hi] at ht</span>
+<span id="L327"> 327     | some i =&gt;</span>
+<span id="L328"> 328       simp [translate, hi] at ht</span>
+<span id="L329"> 329       subst q</span>
+<span id="L330"> 330       change M.E t (ρ x) ↔ M.E t (g i)</span>
+<span id="L331"> 331       rw [hc x i hi]</span>
+<span id="L332"> 332   | all x p ih =&gt;</span>
+<span id="L333"> 333     intro names M t ρ g q hc ht</span>
+<span id="L334"> 334     cases hr : translate S (x :: names) p with</span>
+<span id="L335"> 335     | none =&gt; simp [translate, hr] at ht</span>
+<span id="L336"> 336     | some r =&gt;</span>
+<span id="L337"> 337       simp [translate, hr] at ht</span>
+<span id="L338"> 338       subst q</span>
+<span id="L339"> 339       change (∀ d, evaluate M t (update ρ x d) p) ↔</span>
+<span id="L340"> 340         (∀ d, sat M t (Fin.cases d g) r)</span>
+<span id="L341"> 341       exact forall_congr&#x27; (fun d =&gt; ih (x :: names) M t (update ρ x d)</span>
+<span id="L342"> 342         (Fin.cases d g) r (corresponds_extend names ρ g hc x d) hr)</span>
+<span id="L343"> 343   | conj p q ip iq =&gt;</span>
+<span id="L344"> 344     intro names M t ρ g result hc ht</span>
+<span id="L345"> 345     cases hp : translate S names p with</span>
+<span id="L346"> 346     | none =&gt; simp [translate, hp] at ht</span>
+<span id="L347"> 347     | some a =&gt;</span>
+<span id="L348"> 348       cases hq : translate S names q with</span>
+<span id="L349"> 349       | none =&gt; simp [translate, hp, hq] at ht</span>
+<span id="L350"> 350       | some b =&gt;</span>
+<span id="L351"> 351         simp [translate, hp, hq] at ht</span>
+<span id="L352"> 352         subst result</span>
+<span id="L353"> 353         rw [sat_conj]</span>
+<span id="L354"> 354         exact and_congr (ip names M t ρ g a hc hp) (iq names M t ρ g b hc hq)</span>
+<span id="L355"> 355   | neg p ih =&gt;</span>
+<span id="L356"> 356     intro names M t ρ g result hc ht</span>
+<span id="L357"> 357     cases hp : translate S names p with</span>
+<span id="L358"> 358     | none =&gt; simp [translate, hp] at ht</span>
+<span id="L359"> 359     | some a =&gt;</span>
+<span id="L360"> 360       simp [translate, hp] at ht</span>
+<span id="L361"> 361       subst result</span>
+<span id="L362"> 362       exact not_congr (ih names M t ρ g a hc hp)</span>
+<span id="L363"> 363   | imp p q ip iq =&gt;</span>
+<span id="L364"> 364     intro names M t ρ g result hc ht</span>
+<span id="L365"> 365     cases hp : translate S names p with</span>
+<span id="L366"> 366     | none =&gt; simp [translate, hp] at ht</span>
+<span id="L367"> 367     | some a =&gt;</span>
+<span id="L368"> 368       cases hq : translate S names q with</span>
+<span id="L369"> 369       | none =&gt; simp [translate, hp, hq] at ht</span>
+<span id="L370"> 370       | some b =&gt;</span>
+<span id="L371"> 371         simp [translate, hp, hq] at ht</span>
+<span id="L372"> 372         subst result</span>
+<span id="L373"> 373         exact imp_congr (ip names M t ρ g a hc hp) (iq names M t ρ g b hc hq)</span>
+<span id="L374"> 374   | future p ih =&gt;</span>
+<span id="L375"> 375     intro names M t ρ g result hc ht</span>
+<span id="L376"> 376     cases hp : translate S names p with</span>
+<span id="L377"> 377     | none =&gt; simp [translate, hp] at ht</span>
+<span id="L378"> 378     | some a =&gt;</span>
+<span id="L379"> 379       simp [translate, hp] at ht</span>
+<span id="L380"> 380       subst result</span>
+<span id="L381"> 381       exact forall_congr&#x27; (fun u =&gt; imp_congr_right (fun _ =&gt; ih names M u ρ g a hc hp))</span>
+<span id="L382"> 382   | past p ih =&gt;</span>
+<span id="L383"> 383     intro names M t ρ g result hc ht</span>
+<span id="L384"> 384     cases hp : translate S names p with</span>
+<span id="L385"> 385     | none =&gt; simp [translate, hp] at ht</span>
+<span id="L386"> 386     | some a =&gt;</span>
+<span id="L387"> 387       simp [translate, hp] at ht</span>
+<span id="L388"> 388       subst result</span>
+<span id="L389"> 389       exact forall_congr&#x27; (fun u =&gt; imp_congr_right (fun _ =&gt; ih names M u ρ g a hc hp))</span>
+<span id="L390"> 390 </span>
+<span id="L391"> 391 theorem scoped_substitution_semantics (replacement target : String) (p : Formula)</span>
+<span id="L392"> 392     (hf : FreeFor replacement target p) (names : List String) (M : Model S T D)</span>
+<span id="L393"> 393     (t : T) (ρ : String → D) (g : Fin names.length → D) (q : Form S names.length)</span>
+<span id="L394"> 394     (hc : Corresponds names ρ g) (wellScoped : translate S names (substitute replacement target p) = some q) :</span>
+<span id="L395"> 395     sat M t g q ↔ evaluate M t (update ρ target (ρ replacement)) p := by</span>
+<span id="L396"> 396   exact (correspondence (substitute replacement target p) names M t ρ g q hc wellScoped).symm.trans</span>
+<span id="L397"> 397     (substitution_semantics replacement target p hf M t ρ)</span>
+<span id="L398"> 398 </span>
+<span id="L399"> 399 example (S : Sig) : closed S (.all &quot;x&quot; (.existsNow &quot;x&quot;)) =</span>
+<span id="L400"> 400     some (.all (.atom (.ex (.var 0)))) := rfl</span>
+<span id="L401"> 401 </span>
+<span id="L402"> 402 example (S : Sig) : closed S (.all &quot;x&quot; (.all &quot;x&quot; (.existsNow &quot;x&quot;))) =</span>
+<span id="L403"> 403     some (.all (.all (.atom (.ex (.var 0))))) := rfl</span>
+<span id="L404"> 404 </span>
+<span id="L405"> 405 example (S : Sig) : closed S (.all &quot;x&quot; (.existsNow &quot;y&quot;)) = none := rfl</span>
+<span id="L406"> 406 </span>
+<span id="L407"> 407 example (S : Sig) : closed S (.conj (.all &quot;x&quot; (.existsNow &quot;x&quot;)) (.all &quot;y&quot; (.existsNow &quot;y&quot;))) =</span>
+<span id="L408"> 408     some (ERL.Logic.conj (.all (.atom (.ex (.var 0)))) (.all (.atom (.ex (.var 0))))) := rfl</span>
+<span id="L409"> 409 </span>
+<span id="L410"> 410 example (S : Sig) : closed S (.conj (.all &quot;x&quot; (.existsNow &quot;x&quot;)) (.existsNow &quot;y&quot;)) = none := rfl</span>
+<span id="L411"> 411 </span>
+<span id="L412"> 412 example (S : Sig) : closed S (.neg (.all &quot;x&quot; (.existsNow &quot;x&quot;))) =</span>
+<span id="L413"> 413     some (.neg (.all (.atom (.ex (.var 0))))) := rfl</span>
+<span id="L414"> 414 example (S : Sig) : closed S (.all &quot;x&quot; (.imp (.existsNow &quot;x&quot;) (.existsNow &quot;x&quot;))) =</span>
+<span id="L415"> 415     some (.all (.imp (.atom (.ex (.var 0))) (.atom (.ex (.var 0))))) := rfl</span>
+<span id="L416"> 416 example (S : Sig) : closed S (.neg (.existsNow &quot;unbound&quot;)) = none := rfl</span>
+<span id="L417"> 417 </span>
+<span id="L418"> 418 example (S : Sig) : closed S (.all &quot;x&quot; (.future (.existsNow &quot;x&quot;))) =</span>
+<span id="L419"> 419     some (.all (.future (.atom (.ex (.var 0))))) := rfl</span>
+<span id="L420"> 420 example (S : Sig) : closed S (.all &quot;x&quot; (.past (.existsNow &quot;x&quot;))) =</span>
+<span id="L421"> 421     some (.all (.past (.atom (.ex (.var 0))))) := rfl</span>
+<span id="L422"> 422 example (S : Sig) : closed S (.future (.existsNow &quot;unbound&quot;)) = none := rfl</span>
+<span id="L423"> 423 </span>
+<span id="L424"> 424 end ERL.Logic.Named</span></pre>

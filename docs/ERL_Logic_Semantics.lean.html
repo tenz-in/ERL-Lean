@@ -1,0 +1,211 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Semantics.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Semantics.lean</h1><pre><span id="L1">   1 import ERL.Logic.Syntax</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- Constant-domain semantics and substitution. -/</span>
+<span id="L4">   4 namespace ERL.Logic</span>
+<span id="L5">   5 </span>
+<span id="L6">   6 universe u v w z</span>
+<span id="L7">   7 </span>
+<span id="L8">   8 structure Model (S : Sig) (T : Type w) (D : Type z) where</span>
+<span id="L9">   9   lt : T → T → Prop</span>
+<span id="L10">  10   E : T → D → Prop</span>
+<span id="L11">  11   R : T → D → Prop</span>
+<span id="L12">  12   fn : {k : Nat} → S.fn k → (Fin k → D) → D</span>
+<span id="L13">  13   rel : {k : Nat} → S.rel k → T → (Fin k → D) → Prop</span>
+<span id="L14">  14 </span>
+<span id="L15">  15 def val (M : Model S T D) (g : Fin n → D) : Term S n → D</span>
+<span id="L16">  16   | .var i =&gt; g i</span>
+<span id="L17">  17   | .app f ts =&gt; M.fn f (fun i =&gt; val M g (ts i))</span>
+<span id="L18">  18 </span>
+<span id="L19">  19 def atomVal (M : Model S T D) (t : T) (g : Fin n → D) : Atom S n → Prop</span>
+<span id="L20">  20   | .eq a b =&gt; val M g a = val M g b</span>
+<span id="L21">  21   | .ex a =&gt; M.E t (val M g a)</span>
+<span id="L22">  22   | .real a =&gt; M.R t (val M g a)</span>
+<span id="L23">  23   | .rel r ts =&gt; M.rel r t (fun i =&gt; val M g (ts i))</span>
+<span id="L24">  24 </span>
+<span id="L25">  25 def sat (M : Model S T D) (t : T) (g : Fin n → D) : Form S n → Prop</span>
+<span id="L26">  26   | .atom a =&gt; atomVal M t g a</span>
+<span id="L27">  27   | .neg p =&gt; ¬ sat M t g p</span>
+<span id="L28">  28   | .imp p q =&gt; sat M t g p → sat M t g q</span>
+<span id="L29">  29   | .all p =&gt; ∀ d, sat M t (Fin.cases d g) p</span>
+<span id="L30">  30   | .future p =&gt; ∀ s, M.lt t s → sat M s g p</span>
+<span id="L31">  31   | .past p =&gt; ∀ s, M.lt s t → sat M s g p</span>
+<span id="L32">  32 </span>
+<span id="L33">  33 theorem val_rename (M : Model S T D) (g : Fin m → D) (r : Fin n → Fin m)</span>
+<span id="L34">  34     (a : Term S n) : val M g (rename r a) = val M (g ∘ r) a := by</span>
+<span id="L35">  35   induction a with</span>
+<span id="L36">  36   | var i =&gt; rfl</span>
+<span id="L37">  37   | app f ts ih =&gt;</span>
+<span id="L38">  38     change M.fn f _ = M.fn f _</span>
+<span id="L39">  39     congr 1</span>
+<span id="L40">  40     funext i</span>
+<span id="L41">  41     exact ih i</span>
+<span id="L42">  42 </span>
+<span id="L43">  43 theorem val_subst (M : Model S T D) (g : Fin m → D) (σ : Fin n → Term S m)</span>
+<span id="L44">  44     (a : Term S n) : val M g (substTerm σ a) = val M (fun i =&gt; val M g (σ i)) a := by</span>
+<span id="L45">  45   induction a with</span>
+<span id="L46">  46   | var i =&gt; rfl</span>
+<span id="L47">  47   | app f ts ih =&gt;</span>
+<span id="L48">  48     change M.fn f _ = M.fn f _</span>
+<span id="L49">  49     congr 1</span>
+<span id="L50">  50     funext i</span>
+<span id="L51">  51     exact ih i</span>
+<span id="L52">  52 </span>
+<span id="L53">  53 theorem val_lift (M : Model S T D) (g : Fin m → D) (d : D)</span>
+<span id="L54">  54     (σ : Fin n → Term S m) :</span>
+<span id="L55">  55     (fun i =&gt; val M (Fin.cases d g) (liftSub σ i)) =</span>
+<span id="L56">  56       (Fin.cases d (fun i =&gt; val M g (σ i))) := by</span>
+<span id="L57">  57   funext i</span>
+<span id="L58">  58   refine Fin.cases ?_ (fun j =&gt; ?_) i</span>
+<span id="L59">  59   · rfl</span>
+<span id="L60">  60   · change val M (Fin.cases d g) (rename Fin.succ (σ j)) = _</span>
+<span id="L61">  61     rw [val_rename]</span>
+<span id="L62">  62     rfl</span>
+<span id="L63">  63 </span>
+<span id="L64">  64 theorem atom_subst (M : Model S T D) (t : T) (g : Fin m → D)</span>
+<span id="L65">  65     (σ : Fin n → Term S m) (a : Atom S n) :</span>
+<span id="L66">  66     atomVal M t g (substAtom σ a) ↔ atomVal M t (fun i =&gt; val M g (σ i)) a := by</span>
+<span id="L67">  67   cases a with</span>
+<span id="L68">  68   | eq a b =&gt; simp only [substAtom, atomVal, val_subst]</span>
+<span id="L69">  69   | ex a =&gt; simp only [substAtom, atomVal, val_subst]</span>
+<span id="L70">  70   | real a =&gt; simp only [substAtom, atomVal, val_subst]</span>
+<span id="L71">  71   | rel r ts =&gt;</span>
+<span id="L72">  72     simp only [substAtom, atomVal, val_subst]</span>
+<span id="L73">  73 </span>
+<span id="L74">  74 theorem sat_subst (M : Model S T D) {n} (p : Form S n) :</span>
+<span id="L75">  75     ∀ {m} (σ : Fin n → Term S m) (t : T) (g : Fin m → D),</span>
+<span id="L76">  76       sat M t g (substForm σ p) ↔ sat M t (fun i =&gt; val M g (σ i)) p := by</span>
+<span id="L77">  77   induction p with</span>
+<span id="L78">  78   | atom a =&gt; exact fun σ t g =&gt; atom_subst M t g σ a</span>
+<span id="L79">  79   | neg p ih =&gt; exact fun σ t g =&gt; not_congr (ih σ t g)</span>
+<span id="L80">  80   | imp p q ip iq =&gt; exact fun σ t g =&gt; imp_congr (ip σ t g) (iq σ t g)</span>
+<span id="L81">  81   | all p ih =&gt;</span>
+<span id="L82">  82     intro m σ t g</span>
+<span id="L83">  83     change (∀ d, sat M t (Fin.cases d g) (substForm (liftSub σ) p)) ↔ _</span>
+<span id="L84">  84     constructor</span>
+<span id="L85">  85     · intro h d</span>
+<span id="L86">  86       have hd := (ih (liftSub σ) t (Fin.cases d g)).1 (h d)</span>
+<span id="L87">  87       rw [val_lift] at hd</span>
+<span id="L88">  88       exact hd</span>
+<span id="L89">  89     · intro h d</span>
+<span id="L90">  90       apply (ih (liftSub σ) t (Fin.cases d g)).2</span>
+<span id="L91">  91       rw [val_lift]</span>
+<span id="L92">  92       exact h d</span>
+<span id="L93">  93   | future p ih =&gt;</span>
+<span id="L94">  94     intro m σ t g</span>
+<span id="L95">  95     exact forall_congr&#x27; (fun s =&gt; imp_congr_right (fun _ =&gt; ih σ s g))</span>
+<span id="L96">  96   | past p ih =&gt;</span>
+<span id="L97">  97     intro m σ t g</span>
+<span id="L98">  98     exact forall_congr&#x27; (fun s =&gt; imp_congr_right (fun _ =&gt; ih σ s g))</span>
+<span id="L99">  99 </span>
+<span id="L100"> 100 /- Z relates finite assignments to the displayed free-variable context. -/</span>
+<span id="L101"> 101 structure Bisim (M : Model S T D) (N : Model S T&#x27; D&#x27;) where</span>
+<span id="L102"> 102   Z : {n : Nat} → T → (Fin n → D) → T&#x27; → (Fin n → D&#x27;) → Prop</span>
+<span id="L103"> 103   atoms : ∀ {n t g t&#x27; g&#x27;}, Z (n := n) t g t&#x27; g&#x27; →</span>
+<span id="L104"> 104     ∀ a : Atom S n, atomVal M t g a ↔ atomVal N t&#x27; g&#x27; a</span>
+<span id="L105"> 105   forthF : ∀ {n t g t&#x27; g&#x27; s}, Z (n := n) t g t&#x27; g&#x27; → M.lt t s →</span>
+<span id="L106"> 106     ∃ s&#x27;, N.lt t&#x27; s&#x27; ∧ Z s g s&#x27; g&#x27;</span>
+<span id="L107"> 107   backF : ∀ {n t g t&#x27; g&#x27; s&#x27;}, Z (n := n) t g t&#x27; g&#x27; → N.lt t&#x27; s&#x27; →</span>
+<span id="L108"> 108     ∃ s, M.lt t s ∧ Z s g s&#x27; g&#x27;</span>
+<span id="L109"> 109   forthP : ∀ {n t g t&#x27; g&#x27; s}, Z (n := n) t g t&#x27; g&#x27; → M.lt s t →</span>
+<span id="L110"> 110     ∃ s&#x27;, N.lt s&#x27; t&#x27; ∧ Z s g s&#x27; g&#x27;</span>
+<span id="L111"> 111   backP : ∀ {n t g t&#x27; g&#x27; s&#x27;}, Z (n := n) t g t&#x27; g&#x27; → N.lt s&#x27; t&#x27; →</span>
+<span id="L112"> 112     ∃ s, M.lt s t ∧ Z s g s&#x27; g&#x27;</span>
+<span id="L113"> 113   forthD : ∀ {n t g t&#x27; g&#x27;} (d : D), Z (n := n) t g t&#x27; g&#x27; →</span>
+<span id="L114"> 114     ∃ d&#x27;, Z t (Fin.cases d g) t&#x27; (Fin.cases d&#x27; g&#x27;)</span>
+<span id="L115"> 115   backD : ∀ {n t g t&#x27; g&#x27;} (d&#x27; : D&#x27;), Z (n := n) t g t&#x27; g&#x27; →</span>
+<span id="L116"> 116     ∃ d, Z t (Fin.cases d g) t&#x27; (Fin.cases d&#x27; g&#x27;)</span>
+<span id="L117"> 117 </span>
+<span id="L118"> 118 theorem invariance {M : Model S T D} {N : Model S T&#x27; D&#x27;} (b : Bisim M N)</span>
+<span id="L119"> 119     {n} (p : Form S n) : ∀ t g t&#x27; g&#x27;, b.Z t g t&#x27; g&#x27; →</span>
+<span id="L120"> 120       (sat M t g p ↔ sat N t&#x27; g&#x27; p) := by</span>
+<span id="L121"> 121   induction p with</span>
+<span id="L122"> 122   | atom a =&gt; exact fun _ _ _ _ h =&gt; b.atoms h a</span>
+<span id="L123"> 123   | neg p ih =&gt; exact fun t g t&#x27; g&#x27; h =&gt; not_congr (ih t g t&#x27; g&#x27; h)</span>
+<span id="L124"> 124   | imp p q ip iq =&gt; exact fun t g t&#x27; g&#x27; h =&gt; imp_congr (ip t g t&#x27; g&#x27; h) (iq t g t&#x27; g&#x27; h)</span>
+<span id="L125"> 125   | all p ih =&gt;</span>
+<span id="L126"> 126     intro t g t&#x27; g&#x27; h</span>
+<span id="L127"> 127     constructor</span>
+<span id="L128"> 128     · intro hp d&#x27;</span>
+<span id="L129"> 129       obtain ⟨d, hd⟩ := b.backD d&#x27; h</span>
+<span id="L130"> 130       exact (ih _ _ _ _ hd).1 (hp d)</span>
+<span id="L131"> 131     · intro hp d</span>
+<span id="L132"> 132       obtain ⟨d&#x27;, hd⟩ := b.forthD d h</span>
+<span id="L133"> 133       exact (ih _ _ _ _ hd).2 (hp d&#x27;)</span>
+<span id="L134"> 134   | future p ih =&gt;</span>
+<span id="L135"> 135     intro t g t&#x27; g&#x27; h</span>
+<span id="L136"> 136     constructor</span>
+<span id="L137"> 137     · intro hp s&#x27; hs&#x27;</span>
+<span id="L138"> 138       obtain ⟨s, hs, hz⟩ := b.backF h hs&#x27;</span>
+<span id="L139"> 139       exact (ih _ _ _ _ hz).1 (hp s hs)</span>
+<span id="L140"> 140     · intro hp s hs</span>
+<span id="L141"> 141       obtain ⟨s&#x27;, hs&#x27;, hz⟩ := b.forthF h hs</span>
+<span id="L142"> 142       exact (ih _ _ _ _ hz).2 (hp s&#x27; hs&#x27;)</span>
+<span id="L143"> 143   | past p ih =&gt;</span>
+<span id="L144"> 144     intro t g t&#x27; g&#x27; h</span>
+<span id="L145"> 145     constructor</span>
+<span id="L146"> 146     · intro hp s&#x27; hs&#x27;</span>
+<span id="L147"> 147       obtain ⟨s, hs, hz⟩ := b.backP h hs&#x27;</span>
+<span id="L148"> 148       exact (ih _ _ _ _ hz).1 (hp s hs)</span>
+<span id="L149"> 149     · intro hp s hs</span>
+<span id="L150"> 150       obtain ⟨s&#x27;, hs&#x27;, hz⟩ := b.forthP h hs</span>
+<span id="L151"> 151       exact (ih _ _ _ _ hz).2 (hp s&#x27; hs&#x27;)</span>
+<span id="L152"> 152 </span>
+<span id="L153"> 153 theorem barcan (M : Model S T D) (t : T) (g : Fin n → D) (p : Form S (n+1)) :</span>
+<span id="L154"> 154     sat M t g (.imp (.all (.future p)) (.future (.all p))) := by</span>
+<span id="L155"> 155   intro h s hs d</span>
+<span id="L156"> 156   exact h d s hs</span>
+<span id="L157"> 157 </span>
+<span id="L158"> 158 </span>
+<span id="L159"> 159 theorem sat_P (M : Model S T D) (p : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L160"> 160     sat M t g (P p) ↔ ∃ s, M.lt s t ∧ sat M s g p := by</span>
+<span id="L161"> 161   classical</span>
+<span id="L162"> 162   simp [P, sat]</span>
+<span id="L163"> 163 </span>
+<span id="L164"> 164 theorem sat_F (M : Model S T D) (p : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L165"> 165     sat M t g (F p) ↔ ∃ s, M.lt t s ∧ sat M s g p := by</span>
+<span id="L166"> 166   classical</span>
+<span id="L167"> 167   simp [F, sat]</span>
+<span id="L168"> 168 </span>
+<span id="L169"> 169 theorem sat_conj (M : Model S T D) (p q : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L170"> 170     sat M t g (conj p q) ↔ sat M t g p ∧ sat M t g q := by</span>
+<span id="L171"> 171   classical</span>
+<span id="L172"> 172   simp [conj, sat]</span>
+<span id="L173"> 173 </span>
+<span id="L174"> 174 theorem sat_exists (M : Model S T D) (p : Form S (n+1)) (t : T) (g : Fin n → D) :</span>
+<span id="L175"> 175     sat M t g (existsF p) ↔ ∃ d, sat M t (Fin.cases d g) p := by</span>
+<span id="L176"> 176   classical</span>
+<span id="L177"> 177   simp [existsF, sat]</span>
+<span id="L178"> 178 </span>
+<span id="L179"> 179 theorem sat_disj (M : Model S T D) (p q : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L180"> 180     sat M t g (disj p q) ↔ sat M t g p ∨ sat M t g q := by</span>
+<span id="L181"> 181   classical</span>
+<span id="L182"> 182   change (¬ sat M t g p → sat M t g q) ↔ _</span>
+<span id="L183"> 183   by_cases hp : sat M t g p &lt;;&gt; simp [hp]</span>
+<span id="L184"> 184 </span>
+<span id="L185"> 185 theorem sat_iffF (M : Model S T D) (p q : Form S n) (t : T) (g : Fin n → D) :</span>
+<span id="L186"> 186     sat M t g (iffF p q) ↔ (sat M t g p ↔ sat M t g q) := by</span>
+<span id="L187"> 187   unfold iffF</span>
+<span id="L188"> 188   rw [sat_conj]</span>
+<span id="L189"> 189   exact ⟨fun h =&gt; ⟨h.1, h.2⟩, fun h =&gt; ⟨h.1, h.2⟩⟩</span>
+<span id="L190"> 190 </span>
+<span id="L191"> 191 theorem sat_allE (M : Model S T D) (p : Form S (n+1)) (t : T) (g : Fin n → D) :</span>
+<span id="L192"> 192     sat M t g (allE p) ↔ ∀ d, M.E t d → sat M t (Fin.cases d g) p := Iff.rfl</span>
+<span id="L193"> 193 </span>
+<span id="L194"> 194 theorem sat_allR (M : Model S T D) (p : Form S (n+1)) (t : T) (g : Fin n → D) :</span>
+<span id="L195"> 195     sat M t g (allR p) ↔ ∀ d, M.R t d → sat M t (Fin.cases d g) p := Iff.rfl</span>
+<span id="L196"> 196 </span>
+<span id="L197"> 197 theorem sat_existsE (M : Model S T D) (p : Form S (n+1)) (t : T) (g : Fin n → D) :</span>
+<span id="L198"> 198     sat M t g (existsE p) ↔ ∃ d, M.E t d ∧ sat M t (Fin.cases d g) p := by</span>
+<span id="L199"> 199   unfold existsE</span>
+<span id="L200"> 200   rw [sat_exists]</span>
+<span id="L201"> 201   simp only [sat_conj]</span>
+<span id="L202"> 202   rfl</span>
+<span id="L203"> 203 </span>
+<span id="L204"> 204 theorem sat_existsR (M : Model S T D) (p : Form S (n+1)) (t : T) (g : Fin n → D) :</span>
+<span id="L205"> 205     sat M t g (existsR p) ↔ ∃ d, M.R t d ∧ sat M t (Fin.cases d g) p := by</span>
+<span id="L206"> 206   unfold existsR</span>
+<span id="L207"> 207   rw [sat_exists]</span>
+<span id="L208"> 208   simp only [sat_conj]</span>
+<span id="L209"> 209   rfl</span>
+<span id="L210"> 210 </span>
+<span id="L211"> 211 end ERL.Logic</span></pre>

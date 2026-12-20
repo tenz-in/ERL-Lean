@@ -1,0 +1,54 @@
+<!doctype html><meta charset="utf-8"><title>ERL/Logic/Consistency.lean</title><a href="index.html">Index</a><h1>ERL/Logic/Consistency.lean</h1><pre><span id="L1">   1 import ERL.Logic.Calculus</span>
+<span id="L2">   2 </span>
+<span id="L3">   3 /- The two-time witness of I p.14. This establishes non-derivability for the</span>
+<span id="L4">   4    represented calculus through soundness and an explicit countermodel. -/</span>
+<span id="L5">   5 namespace ERL.Logic.Consistency</span>
+<span id="L6">   6 </span>
+<span id="L7">   7 open ERL.Logic.Calculus</span>
+<span id="L8">   8 </span>
+<span id="L9">   9 def emptySignature : Sig := ⟨fun _ =&gt; Empty, fun _ =&gt; Empty⟩</span>
+<span id="L10">  10 </span>
+<span id="L11">  11 def witness : Model emptySignature Bool Bool where</span>
+<span id="L12">  12   lt s t := s = false ∧ t = true</span>
+<span id="L13">  13   E t d := t = d</span>
+<span id="L14">  14   R t d := d = false ∨ t = true</span>
+<span id="L15">  15   fn f _ := nomatch f</span>
+<span id="L16">  16   rel r _ _ := nomatch r</span>
+<span id="L17">  17 </span>
+<span id="L18">  18 theorem witness_linear : Linear witness := by</span>
+<span id="L19">  19   constructor</span>
+<span id="L20">  20   · intro t</span>
+<span id="L21">  21     cases t &lt;;&gt; simp [witness]</span>
+<span id="L22">  22   constructor</span>
+<span id="L23">  23   · intro a b c hab hbc</span>
+<span id="L24">  24     cases a &lt;;&gt; cases b &lt;;&gt; cases c &lt;;&gt; simp_all [witness]</span>
+<span id="L25">  25   · intro a b</span>
+<span id="L26">  26     cases a &lt;;&gt; cases b &lt;;&gt; simp [witness]</span>
+<span id="L27">  27 </span>
+<span id="L28">  28 theorem witness_core : Core witness := by</span>
+<span id="L29">  29   constructor</span>
+<span id="L30">  30   · intro t d he</span>
+<span id="L31">  31     cases t &lt;;&gt; cases d &lt;;&gt; simp_all [witness]</span>
+<span id="L32">  32   · intro s t d hs _</span>
+<span id="L33">  33     exact Or.inr hs.2</span>
+<span id="L34">  34 </span>
+<span id="L35">  35 theorem witness_categorical : Categorical witness (fun _ =&gt; True) := by</span>
+<span id="L36">  36   intro t d _</span>
+<span id="L37">  37   cases t &lt;;&gt; cases d &lt;;&gt; simp [witness, inventory]</span>
+<span id="L38">  38 </span>
+<span id="L39">  39 theorem witness_strict : Strict witness := ⟨true, false, Or.inl rfl, by simp [witness]⟩</span>
+<span id="L40">  40 </span>
+<span id="L41">  41 theorem future_reality_not_valid : ¬ (∀ s t d, witness.lt s t → witness.E t d → witness.R s d) := by</span>
+<span id="L42">  42   intro h</span>
+<span id="L43">  43   have hr := h false true true ⟨rfl, rfl⟩ rfl</span>
+<span id="L44">  44   exact (by decide : ¬ (true = false ∨ false = true)) hr</span>
+<span id="L45">  45 </span>
+<span id="L46">  46 def absurdity : Form emptySignature 0 :=</span>
+<span id="L47">  47   .all (.neg (.atom (.eq (.var 0) (.var 0))))</span>
+<span id="L48">  48 </span>
+<span id="L49">  49 theorem no_derivation : ¬ Deriv emptySignature absurdity := by</span>
+<span id="L50">  50   intro h</span>
+<span id="L51">  51   have hs := sound witness witness_linear witness_core h false Fin.elim0</span>
+<span id="L52">  52   exact hs false rfl</span>
+<span id="L53">  53 </span>
+<span id="L54">  54 end ERL.Logic.Consistency</span></pre>
