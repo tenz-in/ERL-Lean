@@ -123,7 +123,7 @@ For the exact source revision referenced by the paper, use the [ERL V source sna
 
 ## Reference and citation
 
-Trepp, T. C., & Pinho, L. G. B. (2026). *Logic of ER V: Machine-Verified Foundations of Existential Realist Logic in Lean 4.*
+Trepp, T. C., & Pinho, L. G. B. (2026). *Logic of ER V: Machine-Verified Foundations of Existential Realist Logic in Lean 4.* https://doi.org/10.5281/zenodo.25443308
 
 When citing a particular machine-checked result, please also identify the Lean declaration and the repository commit used.
 
